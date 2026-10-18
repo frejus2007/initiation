@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=5">
 </head>
 <body>
 
@@ -113,9 +113,10 @@
           <div class="field">
             <label class="label" for="cat">Catégorie</label>
             <select class="select" id="cat">
-              <option>Linux</option><option>Réseaux</option>
-              <option selected>Web</option><option>Crypto</option>
-              <option>Analyse</option><option>Mission</option>
+              <option value="Linux">Linux</option><option value="Web">Web</option>
+              <option value="Crypto">Crypto</option><option value="Réseau">Réseau</option>
+              <option value="Forensic">Forensic</option><option value="Reverse">Reverse</option>
+              <option value="Pwn">Pwn</option><option value="IA">IA</option><option value="Blockchain">Blockchain</option>
             </select>
           </div>
         </div>
@@ -123,15 +124,25 @@
           <div class="field">
             <label class="label" for="niv">Niveau</label>
             <select class="select" id="niv">
-              <option>N1 — Découverte</option><option>N2 — Fondamentaux</option>
-              <option>N3 — Analyse</option><option>N4 — Mise en pratique contrôlée</option>
-              <option selected>N5 — Techniques combinées</option><option>N6 — Mission complète</option>
+              <option value="N1">N1 — Découverte</option>
+              <option value="N2">N2 — Fondamentaux</option>
+              <option value="N3">N3 — Analyse</option>
             </select>
           </div>
           <div class="field">
             <label class="label" for="pts">Points de base</label>
-            <input class="input" id="pts" type="number" value="400" min="10" step="10">
+            <input class="input" id="pts" type="number" value="100" min="10" step="10">
             <p class="field-help">Règle transparente affichée aux étudiants avant le défi.</p>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label class="label" for="mins">Durée estimée (minutes)</label>
+            <input class="input" id="mins" type="number" value="20" min="5" step="5">
+          </div>
+          <div class="field">
+            <label class="label" for="chapitre">Étape / chapitre du parcours</label>
+            <input class="input" id="chapitre" type="text" placeholder="Ex. Section 1 — Premiers pas (ou laisser vide)">
           </div>
         </div>
         <div class="form-row">
@@ -175,7 +186,7 @@
         </div>
         <div class="field">
           <label class="label" for="res">Résultat attendu et format de la réponse</label>
-          <input class="input" id="res" type="text" value="Flag unique CTFABJ{…} + court rapport (constat, preuve, impact, limites, mesures correctives).">
+          <input class="input" id="res" type="text" value="Flag unique PGH{…} + court rapport (constat, preuve, impact, limites, mesures correctives).">
         </div>
       </section>
 
@@ -276,50 +287,147 @@
   </div>
 </footer>
 
-<script src="assets/auth.js"></script>
-<script src="assets/nav.js"></script>
-<script src="assets/challenges.js"></script>
+<script src="assets/api.js?v=5"></script>
+<script src="assets/auth.js?v=5"></script>
+<script src="assets/nav.js?v=5"></script>
+<script src="assets/donnees.js?v=5"></script>
+<script src="assets/challenges.js?v=5"></script>
 <script>
 (function () {
-  var api = window.PigHackChallenges, form = document.getElementById('challenge-editor');
-  var fields = {title:'titre',category:'cat',level:'niv',points:'pts',objective:'obj',scenario:'scen',instructions:'cons',result:'res',flag:'flag',hint1:'i1',hint2:'i2',solution:'corr'};
-  var params = new URLSearchParams(location.search), id = params.get('id'), items = api.load();
-  var current = id ? items.find(function (x) { return x.id === id; }) : null;
-  if (current) Object.keys(fields).forEach(function (key) { var el = document.getElementById(fields[key]); if (el && current[key] != null) el.value = current[key]; });
-  if (current && Array.isArray(current.hints)) current.hints.slice(2).forEach(function (hint) {
-    hintNumber = (typeof hintNumber === 'number' ? hintNumber : 2) + 1;
-    var wrap = document.createElement('div'); wrap.className = 'field';
-    wrap.innerHTML = '<label class="label" for="i'+hintNumber+'">Indice '+hintNumber+' — réduction de points</label><input class="input" id="i'+hintNumber+'" data-extra-hint type="text"><p class="field-help">Coût indicatif : −'+(hintNumber*40)+' points cumulés.</p>';
-    wrap.querySelector('input').value = typeof hint === 'string' ? hint : hint.content || '';
-    form.querySelector('.panel:nth-of-type(4) .form-row').appendChild(wrap);
-  });
-  if (!id || params.has('new')) { document.getElementById('titre').value = ''; document.getElementById('flag').value = ''; document.title = 'Nouveau défi — PIGHACK'; }
-  if (current || !id) document.getElementById('editor-crumb').textContent = current ? current.title : 'Nouveau défi';
-  function collect(status) {
-    var title = document.getElementById('titre').value.trim(), flag = document.getElementById('flag').value.trim();
-    var pts = Number(document.getElementById('pts').value);
-    if (!title || !document.getElementById('obj').value.trim() || !document.getElementById('scen').value.trim() || !document.getElementById('cons').value.trim()) { alert('Renseignez le titre, l’objectif, le scénario et les consignes.'); return; }
-    if (!Number.isInteger(pts) || pts < 10) { alert('Les points doivent être un nombre entier supérieur ou égal à 10.'); return; }
-    if (!flag || !/^CTFABJ\\{[^}]+\\}$/.test(flag)) { alert('Saisissez un flag unique au format CTFABJ{...}.'); return; }
-    var record = current || {id:'challenge-' + Date.now()};
-    Object.keys(fields).forEach(function (key) { var el = document.getElementById(fields[key]); record[key] = el ? el.value.trim() : ''; });
-    record.hints = [record.hint1, record.hint2].concat(Array.prototype.map.call(form.querySelectorAll('[data-extra-hint]'), function (el) { return el.value.trim(); })).filter(Boolean);
-    record.status = status; record.points = pts; record.updatedAt = new Date().toISOString();
-    var index = items.findIndex(function (x) { return x.id === record.id; }); if (index < 0) items.push(record); else items[index] = record;
-    api.save(items); alert(status === 'published' ? 'Défi publié dans le catalogue de démonstration.' : 'Brouillon enregistré.');
-    location.href = 'admin.html';
+  "use strict";
+  var API = window.PigHackAPI;
+  document.documentElement.style.visibility = "hidden";
+  /* PIGHACK_ADMIN_TIMEOUT : ne jamais laisser la page invisible si l’API ne répond pas. */
+  setTimeout(function () { document.documentElement.style.visibility = ""; }, 8000);
+  function show(html) {
+    document.documentElement.style.visibility = "";
+    document.body.innerHTML = html;
   }
-  document.querySelectorAll('[data-save]').forEach(function (button) { button.addEventListener('click', function () { collect(button.dataset.save); }); });
-  document.querySelectorAll('[data-preview]').forEach(function (button) { button.addEventListener('click', function () { alert('Aperçu : ' + (document.getElementById('titre').value || 'Défi sans titre') + '\\n' + document.getElementById('obj').value); }); });
-  var hintNumber = Math.max(2, form.querySelectorAll('[data-extra-hint]').length + 2);
-  document.getElementById('add-hint').addEventListener('click', function () {
-    hintNumber += 1;
-    var wrap = document.createElement('div');
-    wrap.className = 'field';
-    wrap.innerHTML = '<label class="label" for="i'+hintNumber+'">Indice '+hintNumber+' — réduction de points</label><input class="input" id="i'+hintNumber+'" data-extra-hint type="text" placeholder="Saisissez un indice progressif"><p class="field-help">Coût indicatif : −'+(hintNumber*40)+' points cumulés.</p>';
-    form.querySelector('.panel:nth-of-type(4) .form-row').appendChild(wrap);
+  API.request("GET", "/users/me", null, true).then(function (me) {
+    if (me && me.role === "admin") {
+      document.documentElement.style.visibility = "";
+      return;
+    }
+    if (!me) {
+      sessionStorage.setItem("pighack_redirect", window.location.href);
+      window.location.replace("connexion.html");
+      return;
+    }
+    API.clearSession();
+    show('<main style="max-width:620px;margin:14vh auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.5">' +
+      '<h1 style="font-size:22px;margin:0 0 12px">Accès réservé aux administrateurs</h1>' +
+      '<p>Le compte <b>' + (me.username || "") + '</b> est connecté mais n’a pas les droits d’administration.</p>' +
+      '<p>Vous allez être redirigé vers la page de connexion…</p></main>');
+    setTimeout(function () { window.location.replace("connexion.html"); }, 3000);
+  }).catch(function () {
+    document.documentElement.style.visibility = "";
   });
-  form.addEventListener('submit', function (e) { e.preventDefault(); });
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var api = window.PigHackChallenges;
+  var form = document.getElementById("challenge-editor");
+  var fields = { title: "titre", category: "cat", level: "niv", points: "pts", objective: "obj", scenario: "scen", instructions: "cons", result: "res", flag: "flag", hint1: "i1", hint2: "i2", solution: "corr", minutes: "mins", section: "chapitre" };
+  var params = new URLSearchParams(location.search), id = params.get("id");
+  var current = null;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  if (id && !params.has("new")) {
+    api.byId(id).then(function (rec) {
+      current = rec;
+      Object.keys(fields).forEach(function (key) {
+        var el = document.getElementById(fields[key]);
+        if (el && rec[key] != null && key !== "flag") el.value = rec[key];
+      });
+      if (rec.category) document.getElementById("cat").value = rec.category;
+      if (rec.level) document.getElementById("niv").value = String(rec.level).slice(0, 2);
+      document.getElementById("editor-crumb").textContent = rec.title;
+      document.title = rec.title + " — Éditeur de défi — PIGHACK";
+      if (Array.isArray(rec.hints)) rec.hints.slice(2).forEach(function (h) { addHintField(h); });
+    }).catch(function (e) {
+      alert("Chargement impossible : " + e.message);
+    });
+  } else {
+    document.getElementById("titre").value = "";
+    document.getElementById("flag").value = "";
+    document.getElementById("editor-crumb").textContent = "Nouveau défi";
+    document.title = "Nouveau défi — PIGHACK";
+  }
+
+  var hintNumber = 2;
+  function addHintField(content) {
+    hintNumber += 1;
+    var wrap = document.createElement("div");
+    wrap.className = "field";
+    wrap.innerHTML = '<label class="label" for="i' + hintNumber + '">Indice ' + hintNumber + '</label>' +
+      '<input class="input" id="i' + hintNumber + '" data-extra-hint type="text">';
+    if (content) wrap.querySelector("input").value = typeof content === "string" ? content : content.content || "";
+    var row = form.querySelector(".panel:nth-of-type(4) .form-row");
+    if (row) row.appendChild(wrap);
+  }
+  document.getElementById("add-hint").addEventListener("click", function () { addHintField(); });
+
+  function collect(status) {
+    var title = document.getElementById("titre").value.trim();
+    var flag = document.getElementById("flag").value.trim();
+    var pts = Number(document.getElementById("pts").value);
+    var mins = Number(document.getElementById("mins") ? document.getElementById("mins").value : 20) || 20;
+    var obj = document.getElementById("obj").value.trim();
+    var scen = document.getElementById("scen").value.trim();
+    var cons = document.getElementById("cons").value.trim();
+    var chap = document.getElementById("chapitre") ? document.getElementById("chapitre").value.trim() : "";
+
+    if (!title || !obj || !scen || !cons) { alert("Renseignez le titre, l'objectif, le scénario et les consignes."); return; }
+    if (!Number.isInteger(pts) || pts < 10) { alert("Les points doivent être un entier ≥ 10."); return; }
+    if (!flag || !/^PGH\{[^}]+\}$/.test(flag)) { alert("Flag attendu au format PGH{...}."); return; }
+
+    var hintEls = [document.getElementById("i1"), document.getElementById("i2")]
+      .concat(Array.prototype.slice.call(form.querySelectorAll("[data-extra-hint]")));
+    var hints = hintEls.map(function (el) { return el ? el.value.trim() : ""; }).filter(Boolean);
+
+    var record = {
+      id: current ? current.id : "challenge-" + Date.now(),
+      title: title,
+      category: document.getElementById("cat").value,
+      level: document.getElementById("niv").value,
+      points: pts,
+      minutes: mins,
+      section: chap || "Divers",
+      objective: obj,
+      scenario: scen,
+      instructions: cons,
+      result: document.getElementById("res").value.trim(),
+      flag: flag,
+      hints: hints,
+      solution: document.getElementById("corr").value.trim(),
+      status: status,
+      tags: current ? current.tags : []
+    };
+
+    api.save(record, current).then(function () {
+      alert(status === "published" ? "Défi publié." : "Brouillon enregistré.");
+      window.location.href = "admin.html";
+    }).catch(function (e) { alert("Erreur : " + e.message); });
+  }
+
+  document.querySelectorAll("[data-save]").forEach(function (b) {
+    b.addEventListener("click", function () { collect(b.dataset.save); });
+  });
+  document.querySelectorAll("[data-preview]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = document.getElementById("titre").value || "Défi sans titre";
+      var o = document.getElementById("obj").value;
+      alert(t + "\n\n" + o);
+    });
+  });
+  form.addEventListener("submit", function (e) { e.preventDefault(); });
 })();
 </script>
 </body>

@@ -1,6 +1,57 @@
 (function () {
-  var toggle = document.querySelector(".nav-toggle");
+  "use strict";
+
   var nav = document.getElementById("nav-principale");
+
+  /* --- Lien « Administration » : visible seulement pour les comptes admin ---
+     Le lien est relatif à la même origine : la session est donc partagée,
+     aucune reconnexion n'est nécessaire. */
+  function currentPage() {
+    var p = window.location.pathname.split("/").pop();
+    return p === "" ? "index.html" : p;
+  }
+
+  function addAdminLink() {
+    try {
+      if (!nav) return;
+      if (currentPage() === "admin.html" || currentPage() === "admin-defi.html") return;
+      if (nav.querySelector('a[data-admin-link="1"]')) return;
+      var a = document.createElement("a");
+      a.href = "admin.html";
+      a.textContent = "Administration";
+      a.setAttribute("data-admin-link", "1");
+      nav.appendChild(a);
+    } catch (e) { /* silencieux */ }
+  }
+
+  function connecteAdmin() {
+    var API = window.PigHackAPI;
+    if (!API || !API.user) return;
+    var me = API.user();
+    if (me && me.role === "admin") {
+      addAdminLink();
+      return;
+    }
+    /* Profil local périmé ? On demande au serveur (source d'autorité). */
+    if (API.isLoggedIn && API.isLoggedIn() && API.request) {
+      API.request("GET", "/users/me", null, true).then(function (profil) {
+        if (profil && profil.role === "admin") {
+          try {
+            localStorage.setItem("pighack_user", JSON.stringify(profil));
+          } catch (e) { /* silencieux */ }
+          addAdminLink();
+        }
+      }).catch(function () { /* silencieux */ });
+    }
+  }
+
+  connecteAdmin();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", connecteAdmin);
+  }
+
+  /* --- Menu burger --- */
+  var toggle = document.querySelector(".nav-toggle");
   if (!toggle || !nav) return;
 
   function setOpen(open) {

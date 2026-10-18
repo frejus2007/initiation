@@ -1,0 +1,285 @@
+"""Modèle de données de PIGHACK — plateforme CTF type Jeopardy.
+
+Principes de conception :
+
+* **Solo.** Un joueur ne joue que pour lui-même ; il n'y a ni équipe, ni
+  partage de points. Le classement est donc directement celui des utilisateurs.
+* **Scoring statique.** Les points d'un défi sont fixés par l'organisateur et
+  ne dépendent pas du nombre de résolutions (contrairement au scoring
+  dynamique). Un indice débloqué retire son coût au total du joueur.
+* **Résolution = une soumission correcte.** Un défi est résolu par un joueur
+  dès qu'il a au moins une soumission correcte. Le « premier sang » est la
+  première soumission correcte d'un défi, tous joueurs confondus.
+"""
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+# --- Valeurs énumérées (revalidées côté Pydantic) --------------------------
+
+ROLE_USER = "user"
+ROLE_ADMIN = "admin"
+
+STATUS_ACTIVE = "active"
+STATUS_BANNED = "banned"
+
+CHALLENGE_ACTIVE = "active"
+CHALLENGE_HIDDEN = "hidden"
+
+DIFFICULTIES = ("easy", "medium", "hard", "insane")
+
+DIFFICULTY_POINTS = {
+    "easy": 100,
+    "medium": 200,
+    "hard": 300,
+    "insane": 500,
+}
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+class Category(Base):
+    """Une catégorie = une colonne du tableau Jeopardy.
+
+    Elle existe en table (et non comme simple chaîne sur le défi) parce que
+    l'ordre des colonnes et leur libellé sont éditoriaux : l'organisateur
+    doit pouvoir renommer « crypto » en « Cryptographie » et déplacer une
+    colonne sans toucher aux défis.
+    """
+
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Couleur d'accent de la colonne (hex), pilotée par l'organisateur.
+    accent: Mapped[str] = mapped_column(String(20), default="#22d3ee", server_default="#22d3ee")
+    order_index: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    challenges: Mapped[list["Challenge"]] = relationship(back_populates="category")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    # Total des points = somme des défis résolus − coût des indices révélés.
+    # Dénormalisé pour que le classement soit une simple lecture triée ; il est
+    # recalculé à chaque résolution et à chaque indice débloqué.
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    role: Mapped[str] = mapped_column(String(20), default=ROLE_USER, index=True)
+    status: Mapped[str] = mapped_column(String(20), default=STATUS_ACTIVE)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_login_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+
+    submissions: Mapped[list["Submission"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    unlocked_hints: Mapped[list["UserHint"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class Challenge(Base):
+    __tablename__ = "challenges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(150))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
+    difficulty: Mapped[str] = mapped_column(String(20), default="easy", index=True)
+    points: Mapped[int] = mapped_column(Integer, default=100)
+    # Le flag n'est JAMAIS renvoyé par l'API publique : il ne sort que par la
+    # comparaison côté serveur dans submit_flag().
+    flag: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    flag_format: Mapped[str] = mapped_column(
+        String(100), default="PGH{...}", server_default="PGH{...}"
+    )
+    # Type de cible : `file` (artefact à télécharger) ou `url` (adresse à
+    # visiter). Beaucoup d'épreuves web sont des pages ou des services en
+    # ligne : il faut alors un lien, pas un dépôt de fichier.
+    target_type: Mapped[str] = mapped_column(
+        String(10), default="file", server_default="file"
+    )
+    # Adresse de la cible, utilisée uniquement si target_type == "url".
+    target_url: Mapped[str] = mapped_column(
+        String(500), default="", server_default=""
+    )
+    # Nom d'auteur affiché publiquement (texte libre, saisi par l'organisateur).
+    author_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    status: Mapped[str] = mapped_column(
+        String(20), default=CHALLENGE_ACTIVE, index=True
+    )
+    # Suppression logique : un défi n'est jamais effacé de la base tant que des
+    # soumissions y font référence (intégrité du classement).
+    deleted_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    order_index: Mapped[int] = mapped_column(Integer, default=1)
+    # Limite de tentatives par joueur (None = illimité).
+    max_attempts: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    category: Mapped["Category"] = relationship(back_populates="challenges")
+    files: Mapped[list["ChallengeFile"]] = relationship(
+        back_populates="challenge", cascade="all, delete-orphan"
+    )
+    hints: Mapped[list["Hint"]] = relationship(
+        back_populates="challenge", cascade="all, delete-orphan", order_by="Hint.order_index"
+    )
+    submissions: Mapped[list["Submission"]] = relationship(
+        back_populates="challenge", cascade="all, delete-orphan"
+    )
+
+
+class ChallengeFile(Base):
+    """Fichier joint à un défi (artefact à analyser par le joueur)."""
+
+    __tablename__ = "challenge_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge_id: Mapped[int] = mapped_column(
+        ForeignKey("challenges.id", ondelete="CASCADE"), index=True
+    )
+    original_name: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(255))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    challenge: Mapped["Challenge"] = relationship(back_populates="files")
+
+
+class Hint(Base):
+    __tablename__ = "hints"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge_id: Mapped[int] = mapped_column(
+        ForeignKey("challenges.id", ondelete="CASCADE"), index=True
+    )
+    content: Mapped[str] = mapped_column(Text)
+    # Points retirés au joueur qui révèle l'indice (0 = gratuit).
+    cost: Mapped[int] = mapped_column(Integer, default=0)
+    order_index: Mapped[int] = mapped_column(Integer, default=1)
+
+    challenge: Mapped["Challenge"] = relationship(back_populates="hints")
+    unlocks: Mapped[list["UserHint"]] = relationship(
+        back_populates="hint", cascade="all, delete-orphan"
+    )
+
+
+class UserHint(Base):
+    """Indice déjà débloqué par un joueur — le coût n'est payé qu'une fois."""
+
+    __tablename__ = "user_hints"
+    __table_args__ = (UniqueConstraint("user_id", "hint_id", name="uq_user_hint"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    hint_id: Mapped[int] = mapped_column(
+        ForeignKey("hints.id", ondelete="CASCADE"), index=True
+    )
+    revealed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="unlocked_hints")
+    hint: Mapped["Hint"] = relationship(back_populates="unlocks")
+
+
+class Submission(Base):
+    """Tentative de flag. Une résolution = une ligne `correct=True`."""
+
+    __tablename__ = "submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    challenge_id: Mapped[int] = mapped_column(
+        ForeignKey("challenges.id", ondelete="CASCADE"), index=True
+    )
+    submitted_flag: Mapped[str] = mapped_column(String(255))
+    correct: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    submitted_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+    user: Mapped["User"] = relationship(back_populates="submissions")
+    challenge: Mapped["Challenge"] = relationship(back_populates="submissions")
+
+
+class Setting(Base):
+    """Paramètres clé/valeur de la plateforme, pilotés par l'administrateur.
+
+    Clés utilisées : `challenges_open`, `registrations_open`,
+    `scoreboard_public`, `countdown_target`, `rules`.
+    """
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+
+class LogEntry(Base):
+    """Journal d'événements consultable par l'organisateur."""
+
+    __tablename__ = "logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    level: Mapped[str] = mapped_column(String(20), default="info", index=True)
+    source: Mapped[str] = mapped_column(String(40), default="system")
+    message: Mapped[str] = mapped_column(Text)
+    actor: Mapped[str | None] = mapped_column(String(50), nullable=True, default=None)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+
+class Notification(Base):
+    """Notification individuelle (une ligne par destinataire)."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), default="info")
+    title: Mapped[str] = mapped_column(String(150))
+    message: Mapped[str] = mapped_column(Text, default="", server_default="")
+    link: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    read_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+    user: Mapped["User"] = relationship(back_populates="notifications")

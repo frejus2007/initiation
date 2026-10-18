@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Inscription — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap wrap-narrow" style="padding-top:2rem">
+      <div class="panel">
+        <div class="panel-title"><h2>Créer un compte</h2></div>
+
+        <div class="alert alert-err" id="erreur" hidden></div>
+        <div class="alert alert-info" id="ferme" hidden>
+          Les inscriptions sont fermées pour le moment.
+        </div>
+
+        <form id="form" novalidate>
+          <div class="field">
+            <label for="pseudo">Pseudo</label>
+            <input type="text" id="pseudo" name="username" autocomplete="username" required minlength="3" maxlength="50">
+            <div class="help">3 à 50 caractères : lettres, chiffres, « _ » et « - ».</div>
+          </div>
+          <div class="field">
+            <label for="email">Adresse e-mail</label>
+            <input type="email" id="email" name="email" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="pwd">Mot de passe</label>
+            <input type="password" id="pwd" name="password" autocomplete="new-password" required minlength="8">
+            <div class="help">8 caractères minimum.</div>
+          </div>
+          <div class="field">
+            <label for="pwd2">Confirmation</label>
+            <input type="password" id="pwd2" name="password2" autocomplete="new-password" required minlength="8">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%">Créer mon compte</button>
+        </form>
+
+        <hr class="divider">
+
+        <p class="small muted mb-0">
+          Déjà inscrit ? <a href="connexion.html">Se connecter</a>.
+        </p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+  var form = document.getElementById("form");
+  var err  = document.getElementById("erreur");
+
+  if (API.isLoggedIn()) { location.replace("profil.html"); return; }
+
+  API.settings().then(function (s) {
+    if (!s.registrations_open) {
+      document.getElementById("ferme").hidden = false;
+      form.querySelector("button").disabled = true;
+    }
+  }).catch(function () { /* la page reste utilisable */ });
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    UI.hideAlert(err);
+
+    var pseudo = form.username.value.trim();
+    var email = form.email.value.trim();
+    var pwd = form.password.value;
+
+    if (pwd !== form.password2.value) {
+      UI.showAlert(err, "Les deux mots de passe ne correspondent pas.");
+      return;
+    }
+    if (pwd.length < 8) {
+      UI.showAlert(err, "Le mot de passe doit contenir au moins 8 caractères.");
+      return;
+    }
+
+    var submit = form.querySelector("button");
+    submit.disabled = true; submit.textContent = "Création…";
+
+    API.signUp(pseudo, email, pwd).then(function () {
+      location.replace("defis.html?bienvenue=1");
+    }).catch(function (error) {
+      UI.showAlert(err, error.message || "Inscription impossible.");
+      submit.disabled = false; submit.textContent = "Créer mon compte";
+    });
+  });
+});
+</script>
+</body>
+</html>

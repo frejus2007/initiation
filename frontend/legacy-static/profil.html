@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Mon espace — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap">
+      <div class="loading" id="chargement">Chargement…</div>
+
+      <div id="contenu" hidden>
+        <h1 id="titre"></h1>
+        <p class="small muted" id="sous-titre"></p>
+
+        <div class="stat-grid mb-3" id="stats"></div>
+
+        <div class="layout-split">
+          <div class="panel">
+            <div class="panel-title"><h2>Mes résolutions</h2></div>
+            <table class="table" id="tableau-solves">
+              <thead><tr><th>Défi</th><th>Catégorie</th><th class="right">Points</th><th class="right">Quand</th></tr></thead>
+              <tbody id="corps-solves"></tbody>
+            </table>
+            <p class="empty" id="vide-solves" hidden>Aucune résolution pour l’instant.</p>
+          </div>
+
+          <aside class="stack">
+            <div class="panel">
+              <h2>Changer mon mot de passe</h2>
+              <div class="alert alert-err" id="pwd-err" hidden></div>
+              <div class="alert alert-ok" id="pwd-ok" hidden></div>
+              <form id="form-pwd">
+                <div class="field">
+                  <label for="cur">Mot de passe actuel</label>
+                  <input type="password" id="cur" autocomplete="current-password" required>
+                </div>
+                <div class="field">
+                  <label for="new">Nouveau mot de passe</label>
+                  <input type="password" id="new" autocomplete="new-password" minlength="8" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%">Mettre à jour</button>
+              </form>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+
+  // Garde : vérifie le rôle côté serveur avant d'afficher quoi que ce soit.
+  API.requireAuth().then(function (me) {
+    if (!me) return;
+    render(me);
+    loadStats();
+  });
+
+  function render(me) {
+    document.getElementById("chargement").remove();
+    document.getElementById("contenu").hidden = false;
+    document.getElementById("titre").textContent = me.username;
+    document.getElementById("sous-titre").textContent =
+      "Membre depuis le " + new Date(me.created_at).toLocaleDateString("fr-FR") +
+      (me.last_login_at ? " · dernière connexion " + new Date(me.last_login_at).toLocaleString("fr-FR") : "");
+  }
+
+  function loadStats() {
+    API.myStats().then(function (s) {
+      var box = document.getElementById("stats");
+      [
+        [s.points, "Points"],
+        [s.rank ? "#" + s.rank : "—", "Rang"],
+        [s.solved_count + "/" + s.total_challenges, "Défis"],
+        [s.hints_unlocked, "Indices achetés"]
+      ].forEach(function (p) {
+        box.appendChild(UI.el("div", { class: "stat" }, [
+          UI.el("div", { class: "stat-value", text: String(p[0]) }),
+          UI.el("div", { class: "stat-label", text: p[1] })
+        ]));
+      });
+
+      var corps = document.getElementById("corps-solves");
+      if (!s.solves.length) {
+        document.getElementById("tableau-solves").hidden = true;
+        document.getElementById("vide-solves").hidden = false;
+        return;
+      }
+      s.solves.forEach(function (sv) {
+        var tr = UI.el("tr");
+        tr.appendChild(UI.el("td", {}, [
+          UI.el("a", { href: "defi.html?slug=" + encodeURIComponent(sv.slug), text: sv.title }),
+          sv.first_blood ? UI.el("span", { class: "chip chip-blood", text: "1er sang", style: "margin-left:.4rem" }) : null
+        ]));
+        tr.appendChild(UI.el("td", { class: "small muted", text: sv.category }));
+        tr.appendChild(UI.el("td", { class: "num", text: String(sv.points) }));
+        tr.appendChild(UI.el("td", { class: "num small muted", text: new Date(sv.solved_at).toLocaleString("fr-FR") }));
+        corps.appendChild(tr);
+      });
+    }).catch(function () { /* le garde a déjà redirigé si nécessaire */ });
+  }
+
+  var form = document.getElementById("form-pwd");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = document.getElementById("pwd-err"), ok = document.getElementById("pwd-ok");
+    UI.hideAlert(err); UI.hideAlert(ok);
+
+    var btn = form.querySelector("button");
+    btn.disabled = true;
+
+    API.changePassword(form.cur.value, form.new.value).then(function () {
+      UI.showAlert(ok, "Mot de passe mis à jour.");
+      form.reset();
+    }).catch(function (error) {
+      UI.showAlert(err, error.message);
+    }).then(function () { btn.disabled = false; });
+  });
+});
+</script>
+</body>
+</html>

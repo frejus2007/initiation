@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=5">
 </head>
 <body>
 
@@ -38,7 +38,7 @@
         <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
         1 240 pts
       </a>
-      <a class="btn btn-outline btn-sm" href="profil.html">N0va_7</a>
+      <a class="btn btn-outline btn-sm" href="profil.html" data-user-name>Profil</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-principale" aria-label="Ouvrir le menu">
         <span></span><span></span><span></span>
       </button>
@@ -51,10 +51,10 @@
     <div class="head-row">
       <div>
         <h1>Tableau de bord</h1>
-        <p class="page-sub">Bienvenue, N0va_7. Retrouvez vos modules en cours et vos prochains défis.</p>
+        <p class="page-sub">Bienvenue, <span data-user-name>étudiant</span>. Retrouvez vos modules en cours et vos prochains défis.</p>
       </div>
-      <a class="btn btn-primary" href="lecon.html">
-        Reprendre : Linux & Terminal
+      <a class="btn btn-primary" href="parcours.html" id="bord-resume-link">
+        <span id="bord-resume-label">Reprendre le parcours</span>
         <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
       </a>
     </div>
@@ -82,8 +82,8 @@
             <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
           </div>
         </div>
-        <div class="stat-value">12 <span class="muted" style="font-size:1.1rem;font-weight:400">/ 48</span></div>
-        <span class="small muted">25% du catalogue</span>
+        <div class="stat-value"><span id="bord-done-count">12</span> <span class="muted" style="font-size:1.1rem;font-weight:400" id="bord-done-total">/ 24</span></div>
+        <span class="small muted" id="bord-done-pct">50% du catalogue</span>
       </div>
 
       <div class="stat stagger-3">
@@ -118,17 +118,17 @@
           <div class="section-head" style="margin-bottom:14px">
             <div>
               <h2 class="section-title">Parcours en cours</h2>
-              <p class="section-sub">Linux et terminal — Module 2 sur 4</p>
+              <p class="section-sub" id="bord-path-sub">—</p>
             </div>
-            <span class="tabnum strong" style="font-size:1.1rem;color:var(--brand)">45 %</span>
+            <span class="tabnum strong" style="font-size:1.1rem;color:var(--brand)" id="bord-path-pct">—</span>
           </div>
           <div class="progress" style="margin-bottom:18px">
-            <div class="progress-bar" style="width:45%"></div>
+            <div class="progress-bar" id="bord-path-bar" style="width:0%"></div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
-            <span class="small muted">Dernière leçon validée : <strong>2.3 — Redirections et pipes</strong></span>
-            <a class="btn btn-brand btn-sm" href="lecon.html">
-              Continuer la leçon
+            <span class="small muted" id="bord-last-label">—</span>
+            <a class="btn btn-brand btn-sm" href="parcours.html">
+              Voir la progression
               <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
             </a>
           </div>
@@ -144,34 +144,19 @@
             <a class="btn btn-ghost btn-sm" href="parcours.html">Voir la progression →</a>
           </div>
 
-          <div class="grid grid-2">
+          <div class="grid grid-2" id="bord-recos">
             <div class="card">
               <div>
                 <div class="card-meta">
-                  <span class="chip chip-cat">Linux</span>
-                  <span class="level lv-n2">Niveau 2</span>
-                </div>
-                <h3 class="card-title">Permissions mal réglées</h3>
-                <p class="card-desc">Exploitez une attribution de droits permissive sur un script pour lire un fichier restreint.</p>
-              </div>
-              <div class="card-foot">
-                <span class="small muted strong">120 pts</span>
-                <a class="btn btn-outline btn-sm" href="defi-detail.html">Accéder</a>
-              </div>
-            </div>
-
-            <div class="card">
-              <div>
-                <div class="card-meta">
-                  <span class="chip chip-cat">Crypto</span>
+                  <span class="chip chip-cat">—</span>
                   <span class="level lv-n1">Niveau 1</span>
                 </div>
-                <h3 class="card-title">Mots de passe oubliés</h3>
-                <p class="card-desc">Décodez une empreinte de hachage stockée dans une base de données d'exercice.</p>
+                <h3 class="card-title">Chargement…</h3>
+                <p class="card-desc">Recommandations calculées à partir du parcours en cours.</p>
               </div>
               <div class="card-foot">
-                <span class="small muted strong">80 pts</span>
-                <a class="btn btn-outline btn-sm" href="defi-detail.html">Accéder</a>
+                <span class="small muted strong">—</span>
+                <a class="btn btn-outline btn-sm" href="parcours.html">Accéder</a>
               </div>
             </div>
           </div>
@@ -190,39 +175,17 @@
                   <th class="num">Points</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="bord-history">
                 <tr>
                   <td class="small muted">Aujourd'hui · 14:31</td>
-                  <td class="strong">Leçon — Trouver le fichier caché</td>
+                  <td class="strong">—</td>
                   <td>
                     <span class="status st-done">
                       <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
                       Validé
                     </span>
                   </td>
-                  <td class="num strong" style="color:var(--success)">+80</td>
-                </tr>
-                <tr>
-                  <td class="small muted">Aujourd'hui · 14:22</td>
-                  <td class="strong">Défi — Le blog qui ne devait pas mentir</td>
-                  <td>
-                    <span class="status st-progress">
-                      <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                      En cours
-                    </span>
-                  </td>
-                  <td class="num muted">—</td>
-                </tr>
-                <tr>
-                  <td class="small muted">Hier · 18:04</td>
-                  <td class="strong">Défi — Mots de passe oubliés</td>
-                  <td>
-                    <span class="status st-done">
-                      <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                      Validé
-                    </span>
-                  </td>
-                  <td class="num strong" style="color:var(--success)">+80</td>
+                  <td class="num strong" style="color:var(--success)">—</td>
                 </tr>
               </tbody>
             </table>
@@ -275,7 +238,11 @@
   </div>
 </footer>
 
-<script src="assets/auth.js"></script>
-<script src="assets/nav.js"></script>
+<script src="assets/api.js?v=5"></script>
+<script src="assets/auth.js?v=5"></script>
+<script src="assets/nav.js?v=5"></script>
+<script src="assets/donnees.js?v=5"></script>
+<script src="assets/pighack.js?v=5"></script>
+<script src="assets/bord.js?v=5"></script>
 </body>
 </html>

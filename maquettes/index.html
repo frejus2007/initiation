@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=5">
 </head>
 <body class="home-command-page">
 <div class="ambient" aria-hidden="true">
@@ -34,7 +34,7 @@
     </nav>
     <div class="topbar-right">
       <a class="points-pill" href="tableau-de-bord.html" title="Voir mon espace">1 240 pts</a>
-      <a class="btn btn-outline btn-sm" href="profil.html">N0va_7</a>
+      <a class="btn btn-outline btn-sm" href="profil.html" data-user-name>Profil</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-principale" aria-label="Ouvrir le menu">
         <span></span><span></span><span></span>
       </button>
@@ -87,64 +87,45 @@
 
     <div class="dispatch-heading">
       <div>
-        <span class="dispatch-kicker">SALLE DE BRIEFING <b>·</b> 03 MISSIONS</span>
+        <span class="dispatch-kicker" id="dispatch-kicker">SALLE DE BRIEFING <b>·</b> —</span>
         <h1 id="dispatch-title">Opérations</h1>
       </div>
       <a class="dispatch-index" href="parcours.html">VOIR LE PARCOURS <span aria-hidden="true">↗</span></a>
     </div>
 
     <article class="dispatch-feature">
-      <div class="dispatch-feature-index" aria-hidden="true">02</div>
+      <div class="dispatch-feature-index" aria-hidden="true" id="feature-index">01</div>
       <div class="dispatch-feature-content">
         <div class="dispatch-meta">
-          <span class="dispatch-state"><i aria-hidden="true"></i> EN COURS</span>
-          <span class="dispatch-separator">/</span><span>WEB</span>
-          <span class="dispatch-separator">/</span><span>NIVEAU 2</span>
+          <span class="dispatch-state"><i aria-hidden="true"></i> <span id="dispatch-state-label">EN COURS</span></span>
+          <span class="dispatch-separator">/</span><span id="dispatch-meta-cat">—</span>
+          <span class="dispatch-separator">/</span><span id="dispatch-meta-level">—</span>
         </div>
-        <h2>Le blog qui ne devait pas mentir</h2>
+        <h2 id="feature-title">Chargement…</h2>
         <div class="dispatch-feature-bottom">
-          <a class="btn btn-primary btn-lg" href="defi-detail.html">
-            Reprendre l'opération
+          <a class="btn btn-primary btn-lg" id="feature-link" href="parcours.html">
+            <span id="feature-link-label">Reprendre l'opération</span>
             <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
           </a>
-          <span class="dispatch-score">150 <small>PTS</small></span>
+          <span class="dispatch-score" id="dispatch-score">—</span>
         </div>
       </div>
       <div class="dispatch-feature-side" aria-hidden="true">
-        <span class="feature-side-label">DOSSIER</span>
-        <span class="feature-side-number">02<span>/03</span></span>
+        <span class="feature-side-label" id="feature-side-label">DOSSIER</span>
+        <span class="feature-side-number" id="feature-side-number">01<span>/03</span></span>
         <span class="feature-side-rule"></span>
-        <span class="feature-side-category">ACCÈS WEB<br>NON AUTORISÉ</span>
-        <span class="feature-side-coord">LAB / LOCAL</span>
+        <span class="feature-side-category" id="feature-side-category">—</span>
+        <span class="feature-side-coord" id="feature-side-coord">—</span>
       </div>
     </article>
 
     <div class="dispatch-list-head">
       <h2>Autres missions</h2>
-      <span>01 — 03 <i></i> 02 DISPONIBLES</span>
+      <span id="dispatch-list-count">—</span>
     </div>
 
-    <div class="dispatch-list">
-      <a class="mission-row mission-complete" href="lecon.html">
-        <span class="mission-row-index">01</span>
-        <span class="mission-row-main">
-          <span class="mission-row-meta"><b>LINUX</b><i></i> INITIATION</span>
-          <strong>Premier pas en ligne de commande</strong>
-        </span>
-        <span class="mission-row-points">50 <small>PTS</small></span>
-        <span class="mission-row-status"><i aria-hidden="true">✓</i> VALIDÉ</span>
-        <span class="mission-row-arrow" aria-hidden="true">↗</span>
-      </a>
-      <a class="mission-row mission-available" href="defi-detail.html">
-        <span class="mission-row-index">03</span>
-        <span class="mission-row-main">
-          <span class="mission-row-meta"><b>RÉSEAU</b><i></i> ANALYSE PCAP</span>
-          <strong>Analyse d'une capture réseau</strong>
-        </span>
-        <span class="mission-row-points">120 <small>PTS</small></span>
-        <span class="mission-row-status"><i aria-hidden="true"></i> DISPONIBLE</span>
-        <span class="mission-row-arrow" aria-hidden="true">↗</span>
-      </a>
+    <div class="dispatch-list" id="dispatch-list">
+      <p class="small muted">Chargement des missions…</p>
     </div>
   </section>
 </main>
@@ -159,7 +140,11 @@
     </div>
   </div>
 </footer>
-<script src="assets/auth.js"></script>
-<script src="assets/nav.js"></script>
+<script src="assets/api.js?v=5"></script>
+<script src="assets/auth.js?v=5"></script>
+<script src="assets/nav.js?v=5"></script>
+<script src="assets/donnees.js?v=5"></script>
+<script src="assets/pighack.js?v=5"></script>
+<script src="assets/accueil.js?v=5"></script>
 </body>
 </html>

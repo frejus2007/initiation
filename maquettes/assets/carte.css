@@ -329,6 +329,27 @@
   border-bottom: none;
 }
 
+/* Items cliquables (rendus dynamiquement depuis le dataset) */
+a.stage-challenge-item {
+  text-decoration: none;
+  color: inherit;
+  border-radius: 4px;
+  transition: background-color 0.15s ease;
+}
+
+a.stage-challenge-item:hover,
+a.stage-challenge-item:focus-visible {
+  background: rgba(243, 185, 82, 0.08);
+}
+
+a.stage-challenge-item:hover .challenge-item-name {
+  color: var(--road-amber);
+}
+
+a.stage-challenge-item.active-item:hover {
+  background: rgba(243, 185, 82, 0.16);
+}
+
 .challenge-item-left {
   display: flex;
   align-items: center;

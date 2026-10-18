@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accès refusé — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* Page de bannissement : plein ecran, volontairement sobree. */
+  body { display: grid; place-items: center; min-height: 100vh; }
+  .forbidden {
+    max-width: 560px;
+    width: 100%;
+    padding: 2.5rem 2rem;
+    text-align: center;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--panel);
+  }
+  .forbidden .code {
+    font-family: var(--font-mono);
+    font-size: 4rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--red);
+  }
+  .forbidden h1 { margin: .75rem 0 .5rem; font-size: 1.5rem; }
+  .forbidden p { color: var(--fg-dim); font-size: .93rem; }
+  .forbidden .pseudo {
+    display: inline-block;
+    margin: .5rem 0 1rem;
+    padding: .3rem .8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: .85rem;
+    color: var(--fg);
+  }
+</style>
+</head>
+<body>
+  <main class="forbidden">
+    <div class="code">403</div>
+    <h1>Accès refusé</h1>
+    <p>
+      Votre compte a été banni de la plateforme. Il n'a plus accès aux défis,
+      au classement ni à la soumission de flags.
+    </p>
+    <div class="pseudo" id="pseudo" hidden></div>
+    <p class="small muted">
+      Si vous pensez qu'il s'agit d'une erreur, contactez l'organisation.
+    </p>
+    <div class="row" style="justify-content:center;margin-top:1.25rem">
+      <button class="btn" id="deconnexion">Se déconnecter</button>
+    </div>
+  </main>
+
+<script src="assets/pighack.js"></script>
+<script src="assets/chrome.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack;
+
+  // On affiche le pseudo qui a été banni (s'il est encore en session locale).
+  var u = API.getStoredUser();
+  if (u && u.username) {
+    var box = document.getElementById("pseudo");
+    box.textContent = u.username;
+    box.hidden = false;
+  }
+
+  // La session est purgee : plus aucun appel authentifie ne doit partir.
+  API.signOut();
+
+  document.getElementById("deconnexion").addEventListener("click", function () {
+    location.replace("connexion.html");
+  });
+});
+</script>
+</body>
+</html>

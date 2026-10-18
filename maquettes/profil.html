@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=5">
 <style>
   .badge-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px;
@@ -55,7 +55,7 @@
         <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
         1 240 pts
       </a>
-      <a class="btn btn-outline btn-sm active" href="profil.html">N0va_7</a>
+      <a class="btn btn-outline btn-sm active" href="profil.html" data-user-name>Profil</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-principale" aria-label="Ouvrir le menu">
         <span></span><span></span><span></span>
       </button>
@@ -84,7 +84,7 @@
             <div class="grid grid-2" style="margin-bottom:18px">
               <div class="field">
                 <label class="label" for="pseudo">Pseudonyme (public)</label>
-                <input class="input" id="profile-pseudo" name="pseudo" type="text" value="N0va_7" required minlength="3" maxlength="24" autocomplete="nickname">
+                <input class="input" id="profile-pseudo" name="pseudo" type="text" value="" required minlength="3" maxlength="24" autocomplete="nickname">
                 <div class="hint-text">Nom visible dans le classement général.</div>
               </div>
               <div class="field">
@@ -217,7 +217,8 @@
   </div>
 </footer>
 
-<script src="assets/auth.js"></script>
-<script src="assets/nav.js"></script>
+<script src="assets/api.js?v=5"></script>
+<script src="assets/auth.js?v=5"></script>
+<script src="assets/nav.js?v=5"></script>
 </body>
 </html>

@@ -1,0 +1,46 @@
+name: pighack
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pighack
+      POSTGRES_USER: pighack
+      POSTGRES_PASSWORD: pighack
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks: [pighack]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pighack"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://pighack:pighack@db:5432/pighack
+      SECRET_KEY: ${SECRET_KEY:-pighack-dev-secret-change-me}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      FILES_DIR: /srv/files
+      SEED_ON_START: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - files_data:/srv/files
+    networks: [pighack]
+    ports:
+      - "127.0.0.1:18001:8000"
+
+networks:
+  pighack:
+    driver: bridge
+
+volumes:
+  db_data:
+  files_data:

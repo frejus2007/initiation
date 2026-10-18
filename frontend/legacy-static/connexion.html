@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Connexion — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap wrap-narrow" style="padding-top:2rem">
+      <div class="panel">
+        <div class="panel-title"><h2>Connexion</h2></div>
+
+        <div class="alert alert-err" id="erreur" hidden></div>
+        <div class="alert alert-ok" id="succes" hidden></div>
+
+        <form id="form" novalidate>
+          <div class="field">
+            <label for="id">Pseudo ou e-mail</label>
+            <input type="text" id="id" name="identifier" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="pwd">Mot de passe</label>
+            <input type="password" id="pwd" name="password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%">Se connecter</button>
+        </form>
+
+        <hr class="divider">
+
+        <p class="small muted mb-0">
+          Pas encore de compte ? <a href="inscription.html">Créer un compte</a>.
+        </p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+  var form = document.getElementById("form");
+  var err  = document.getElementById("erreur");
+  var ok   = document.getElementById("succes");
+
+  // Déjà connecté : on ne montre pas le formulaire.
+  if (API.isLoggedIn()) {
+    API.me().then(function (u) { location.replace("profil.html"); })
+            .catch(function () { API.signOut(); });
+    return;
+  }
+
+  // Page d'origine à rouvrir après connexion (?suite=defis.html).
+  var params = new URLSearchParams(location.search);
+  var suite = params.get("suite");
+  if (params.get("acces") === "refuse") {
+    UI.showAlert(err, "Accès réservé aux administrateurs.");
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    UI.hideAlert(err); UI.hideAlert(ok);
+
+    var ident = form.identifier.value.trim();
+    var pwd = form.password.value;
+    var submit = form.querySelector("button[type=submit]");
+    submit.disabled = true; submit.textContent = "Connexion…";
+
+    API.signIn(ident, pwd).then(function () {
+      // `suite` est relu depuis l'URL : pas d'llisible-injecté en HTML.
+      var target = "profil.html";
+      if (suite && /^[a-z0-9-]+\.html$/i.test(suite)) target = suite;
+      location.replace(target);
+    }).catch(function (error) {
+      // 403 : le compte est banni → page d'accès refusé, pas une erreur de saisie.
+      if (error.status === 403) {
+        location.replace("acces-refuse.html");
+        return;
+      }
+      UI.showAlert(err, error.message || "Connexion impossible.");
+      submit.disabled = false; submit.textContent = "Se connecter";
+      form.password.value = "";
+      form.password.focus();
+    });
+  });
+});
+</script>
+</body>
+</html>

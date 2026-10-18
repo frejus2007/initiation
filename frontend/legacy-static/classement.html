@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Scoreboard — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap">
+
+      <!-- En-tête — identique à Scoreboard.tsx -->
+      <header class="sb-head">
+        <h1>Scoreboard</h1>
+        <p class="k">Classement en direct</p>
+      </header>
+
+      <!-- Podium Top 3 -->
+      <section class="podium">
+        <div class="podium-halo" aria-hidden="true"></div>
+        <div class="podium-row" id="podium"></div>
+        <div class="podium-horizon" aria-hidden="true"></div>
+      </section>
+
+      <!-- Progression -->
+      <section class="sb-panel">
+        <div class="sb-panel-head">
+          <div>
+            <h2>Progression des points</h2>
+            <p>Évolution du score au fil des résolutions</p>
+          </div>
+          <p class="sb-live" id="live"></p>
+        </div>
+        <div id="courbe"></div>
+      </section>
+
+      <!-- Tableau -->
+      <section>
+        <div class="sb-table-wrap">
+          <div class="sb-scroll">
+            <table class="sb-table">
+              <thead>
+                <tr>
+                  <th style="width:90px">Rang</th>
+                  <th>Joueur</th>
+                  <th style="text-align:right">Résolus</th>
+                  <th style="text-align:right">Score</th>
+                </tr>
+              </thead>
+              <tbody id="corps"></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="sb-note" id="note"></p>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+  var moi = API.getStoredUser();
+
+  load();
+
+  function load() {
+    API.scoreboard().then(render).catch(function (e) {
+      // stack en console pour diagnostiquer
+      if (e && e.stack) console.error("SCOREBOARD", e.stack);
+      document.getElementById("podium").innerHTML =
+        '<div class="sb-empty" style="width:100%">' + UI.esc(e.message) + "</div>";
+    });
+  }
+
+  function render(board) {
+    var entries = board.entries || [];
+    renderPodium(entries.slice(0, 3));
+    renderCurve(board);
+    renderTable(entries);
+
+    document.getElementById("note").textContent =
+      entries.length
+        ? entries.length + " joueur(s) au classement · " + board.total_challenges + " défi(s) · " + board.total_solves + " résolution(s)"
+        : "";
+  }
+
+  /* ------------------------------- Podium ------------------------------ */
+
+  var PLACES = [
+    { cls: "place-1", ord: "podium-place-1", num: "01", label: "Premier" },
+    { cls: "place-2", ord: "podium-place-2", num: "02", label: "Second" },
+    { cls: "place-3", ord: "podium-place-3", num: "03", label: "Troisième" }
+  ];
+
+  function renderPodium(podium) {
+    var box = document.getElementById("podium");
+    UI.clear(box);
+
+    if (!podium.length) {
+      box.appendChild(UI.el("div", { class: "sb-empty", style: "width:100%", text: "Aucun joueur pour le moment." }));
+      return;
+    }
+
+    podium.forEach(function (entry, i) {
+      var place = PLACES[i];
+      var estMoi = moi && moi.id === entry.user_id;
+
+      box.appendChild(UI.el("div", { class: "podium-place " + place.ord }, [
+        UI.el("div", { class: "podium-card " + place.cls }, [
+          UI.el("span", { class: "num", text: place.num }),
+          UI.el("h3", {
+            class: "who",
+            style: estMoi ? "color:#f87171" : "",
+            title: entry.username,
+            text: entry.username + (entry.rank === 1 ? " ★" : "")
+          }),
+          UI.el("p", { class: "sc" }, [
+            document.createTextNode(entry.points.toLocaleString("fr-FR") + " "),
+            UI.el("span", { class: "u", text: "pts" })
+          ]),
+          UI.el("div", { class: "place" }, [
+            UI.el("hr"),
+            UI.el("p", { class: "l", text: place.label })
+          ])
+        ])
+      ]));
+    });
+  }
+
+  /* ------------------------------ Courbe ------------------------------- */
+  /* Tracé SVG maison : courbe en escalier, une couleur stable par joueur
+     (le hue est dérivé du pseudo via le nombre d'or, comme colorFor() dans
+     ScoreCurveChart.tsx). Aucun tracé n'est fabriqué : les points viennent
+     de l'API. */
+
+  function colorFor(seed, index) {
+    var palette = ["#ef4444","#22d3ee","#fbbf24","#ec4899","#34d399","#a78bfa","#fb923c","#60a5fa","#f472b6","#4ade80"];
+    var h = 0;
+    for (var i = 0; i < seed.length; i++) h = (h * 33 + seed.charCodeAt(i)) >>> 0;
+    if (h === 0) return palette[index % palette.length];
+    return "hsl(" + Math.round(((h % 997) * 137.508) % 360) + ", 72%, 62%)";
+  }
+
+  function renderCurve(board) {
+    var box = document.getElementById("courbe");
+    UI.clear(box);
+
+    var entries = board.entries || [];
+
+    // Série = points cumulés au fil du temps, d'après la dernière
+    // résolution de chaque joueur. Sans historique détaillé, on trace le
+    // niveau actuel de chacun — la courbe reste donc une progression réelle.
+    // Aucun joueur inscrit : on n'affiche simplement rien, sans message
+    // d'erreur (le tableau porte déjà le message « aucun joueur »).
+    if (!entries.length) {
+      box.appendChild(UI.el("p", { class: "sb-empty", text: "Aucun joueur inscrit pour l'instant." }));
+      return;
+    }
+
+    var now = Date.now();
+    var W = 900, H = 320, padL = 48, padR = 16, padT = 16, padB = 34;
+
+    // Axe du temps : de la première au « maintenant ».
+    var dates = entries.map(function (e) { return e.last_solve_at ? Date.parse(e.last_solve_at) : null; });
+    var valid = dates.filter(Boolean);
+    var t0 = valid.length ? Math.min.apply(null, valid) : now - 3600000;
+    var t1 = now;
+    if (t1 - t0 < 60000) t0 = t1 - 60000;
+
+    var maxPts = Math.max.apply(null, entries.map(function (e) { return e.points; }).concat([100]));
+
+    function x(t) { return padL + ((t - t0) / (t1 - t0)) * (W - padL - padR); }
+    function y(p) { return padT + (1 - p / maxPts) * (H - padT - padB); }
+
+    var NS = "http://www.w3.org/2000/svg";
+    function mk(tag, attrs) {
+      var n = document.createElementNS(NS, tag);
+      // `attrs` est optionnel : mk("title") est un appel légitime.
+      Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+      return n;
+    }
+
+    var svg = mk("svg", { viewBox: "0 0 " + W + " " + H, width: "100%", height: H,
+                          role: "img", "aria-label": "Progression des points" });
+
+    // Grille horizontale + labels
+    var pas = 4;
+    for (var g = 0; g <= pas; g++) {
+      var val = Math.round(maxPts * g / pas);
+      var yy = y(val);
+      svg.appendChild(mk("line", { x1: padL, y1: yy, x2: W - padR, y2: yy,
+        stroke: "#27272a", "stroke-width": "1" }));
+      var t = mk("text", { x: padL - 8, y: yy + 4, fill: "#71717a", "font-size": "11",
+        "text-anchor": "end", "font-family": "JetBrains Mono, monospace" });
+      t.textContent = val;
+      svg.appendChild(t);
+    }
+
+    // Une ligne en escalier par joueur inscrit — y compris ceux à 0 point,
+    // qui sont tracés à plat sur la ligne de base sur toute la largeur.
+    var affiches = entries.slice(0, 20);
+    affiches.forEach(function (e, i) {
+      var t = e.last_solve_at ? Date.parse(e.last_solve_at) : t0;
+      var x0 = x(t0), x1 = x(t);
+      var y0 = y(0), y1 = y(e.points);
+      var color = colorFor(e.username, i);
+
+      // Joueur sans aucune résolution : trait horizontal plein, à 0 point.
+      if (!e.last_solve_at) {
+        x1 = x(t1);
+        y1 = y0;
+      }
+
+      // Escalier : horizontal jusqu'au point, puis vertical.
+      var d = "M " + x0 + " " + y0 + " L " + x1 + " " + y0 + " L " + x1 + " " + y1;
+      svg.appendChild(mk("path", {
+        d: d, fill: "none", stroke: color,
+        "stroke-width": "2", "stroke-linejoin": "round", "stroke-linecap": "round",
+        opacity: e.last_solve_at ? "1" : "0.6"
+      }));
+
+      var dot = mk("circle", { cx: x1, cy: y1, r: "4", fill: color });
+      svg.appendChild(dot);
+
+      var lbl = mk("title");
+      lbl.textContent = e.username + " — " + e.points + " pts";
+      dot.appendChild(lbl);
+    });
+
+    box.appendChild(svg);
+
+    /* Légende : un pastille colorée + le pseudo. La couleur est celle de la
+       ligne tracée plus haut (même fonction colorFor), ce qui permet de lire
+       la courbe sans survol. */
+    var legende = UI.el("div", {
+      class: "sb-legend",
+      style: "display:flex;flex-wrap:wrap;gap:.4rem .9rem;margin-top:1rem;font-size:.75rem;color:var(--fg-mute)"
+    });
+    affiches.forEach(function (e, i) {
+      legende.appendChild(UI.el("span", {
+        style: "display:inline-flex;align-items:center;gap:.35rem"
+      }, [
+        UI.el("span", {
+          style: "width:9px;height:9px;border-radius:999px;flex:none;background:" + colorFor(e.username, i)
+        }),
+        UI.el("span", { text: e.username + " (" + e.points + ")" })
+      ]));
+    });
+    box.appendChild(legende);
+
+    // Horodatage de mise à jour (pastille rouge, comme dans benincTF)
+    var live = document.getElementById("live");
+    UI.clear(live);
+    live.appendChild(UI.el("span", { class: "sb-dot" }));
+    live.appendChild(document.createTextNode(
+      " Mis à jour à " + new Date().toLocaleTimeString("fr-FR",
+        { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    ));
+  }
+
+  /* ------------------------------- Tableau ----------------------------- */
+
+  function renderTable(entries) {
+    var corps = document.getElementById("corps");
+    UI.clear(corps);
+
+    if (!entries.length) {
+      document.querySelector(".sb-table-wrap").hidden = true;
+      return;
+    }
+    document.querySelector(".sb-table-wrap").hidden = false;
+
+    entries.forEach(function (e) {
+      var estMoi = moi && moi.id === e.user_id;
+      var tr = UI.el("tr", { class: estMoi ? "mine" : "" }, [
+        UI.el("td", {}, UI.el("span", { class: "sb-rank", text: String(e.rank).padStart(2, "0") })),
+        UI.el("td", {}, UI.el("span", { class: "sb-name", text: e.username + (estMoi ? " — vous" : "") })),
+        UI.el("td", { class: "sb-score", style: "font-size:.9rem;color:#d4d4d8", text: String(e.solved_count) }),
+        UI.el("td", {}, UI.el("span", { class: "sb-score", text: e.points.toLocaleString("fr-FR") }))
+      ]);
+      corps.appendChild(tr);
+    });
+  }
+});
+</script>
+</body>
+</html>

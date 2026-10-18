@@ -1,17 +1,114 @@
-/* Catalogue de démonstration partagé entre les pages admin et parcours. */
+/* PIGHACK — catalogue d'administration, 100 % API.
+   Plus de localStorage : chaque lecture/écriture passe par le backend. */
 (function (global) {
   "use strict";
-  var KEY = "pighack_challenges_v1";
-  var seeds = [
-    { id:"blog-acces", title:"Le blog qui ne devait pas mentir", category:"Web", level:"N2", points:150, status:"published", objective:"Repérer un contrôle d’accès uniquement côté interface et récupérer le billet de démonstration.", scenario:"Le blog fictif Atelier BJ masque son studio de rédaction aux visiteurs. Le laboratoire local contient un billet brouillon balisé pour l’exercice.", instructions:"1. Démarrez blog-lab sur votre machine.\n2. Inspectez les routes documentées du laboratoire.\n3. Vérifiez le contrôle d’accès côté serveur.\n4. Soumettez le flag du billet de démonstration.", flag:"CTFABJ{acces_cote_serveur}", hint1:"Un lien masqué ne protège pas la ressource : inspectez les routes locales.", hint2:"Comparez l'accès à /studio avec et sans session.", solution:"Le contrôle était appliqué à l’interface seulement. La correction consiste à vérifier les autorisations sur chaque route côté serveur." },
-    { id:"trace-pcap", title:"La trace qui raconte tout", category:"Réseaux", level:"N3", points:200, status:"published", objective:"Reconstituer une requête suspecte à partir d’une capture réseau fictive.", scenario:"L’équipe réseau reçoit une capture PCAP issue d’un réseau de laboratoire isolé. Une requête HTTP contient un identifiant de démonstration.", instructions:"1. Ouvrez la capture fournie dans l’exercice.\n2. Filtrez les requêtes HTTP.\n3. Relevez le chemin et l’identifiant transmis.\n4. Assemblez la valeur demandée au format CTFABJ{...}.", flag:"CTFABJ{requete_reconstituee}", hint1:"Commencez par les flux HTTP et suivez la conversation complète.", hint2:"Cherchez un paramètre nommé archive dans la requête GET.", solution:"Le flux HTTP révèle le paramètre archive=requete_reconstituee. En production, utilisez TLS et évitez de placer des secrets dans les URL." },
-    { id:"empreinte", title:"Empreinte en clair", category:"Crypto", level:"N1", points:100, status:"published", objective:"Identifier l'encodage d'une chaîne et retrouver le message fourni.", scenario:"Un message de test a été encodé en Base64 par un système fictif. Il ne s’agit pas d’un chiffrement.", instructions:"1. Copiez la chaîne d’exercice : Q1RGQUJK e2Jhc2U2NF9uZV9lc3RfcGFzfQ== (retirez l’espace).\n2. Décodez-la avec un outil local ou la commande base64.\n3. Soumettez le contenu obtenu.", flag:"CTFABJ{base64_ne_est_pas}", hint1:"Base64 transforme la représentation, mais ne protège pas le secret.", hint2:"La commande locale `printf '...' | base64 -d` convient.", solution:"Base64 est un encodage réversible et non un chiffrement. Un secret ne doit pas être protégé par encodage seul." },
-    { id:"banque-fantome", title:"Opération Banque Fantôme — volet 2", category:"Mission", level:"N5", points:400, status:"draft", objective:"Reconstituer la chronologie d’un incident fictif à partir de journaux et d’une capture locale.", scenario:"Nyala Finance est une banque entièrement fictive. Les fichiers du laboratoire contiennent des événements synthétiques.", instructions:"1. Démarrez le laboratoire isolé.\n2. Comparez journaux et capture HTTP.\n3. Établissez une chronologie avec les preuves.\n4. Soumettez le flag intermédiaire puis le flag final.", flag:"CTFABJ{chronologie_fantome}", hint1:"Commencez par la capture HTTP fournie.", hint2:"Comparez les horodatages et les identifiants de requête.", solution:"Croiser les horodatages permet de distinguer la requête initiale de l’accès ultérieur. Documentez impact, limites et remédiation." }
-  ];
-  function load() {
-    try { var saved = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(saved)) return saved; } catch (_) {}
-    localStorage.setItem(KEY, JSON.stringify(seeds)); return seeds.slice();
+
+  var CATEGORY_MAP = { "Réseaux": "Réseau", "Analyse": "Forensic", "Mission": "Linux" };
+  var DIFFICULTY_MAP = { "N4": "N3", "N5": "N3", "N6": "N3" };
+
+  function normalizeCategory(v) { return CATEGORY_MAP[v] || v || "Linux"; }
+  function normalizeDifficulty(v) {
+    var lv = String(v || "N1").slice(0, 2);
+    return DIFFICULTY_MAP[lv] || lv;
   }
-  function save(items) { localStorage.setItem(KEY, JSON.stringify(items)); }
-  global.PigHackChallenges = { key:KEY, load:load, save:save, byId:function(id){return load().find(function(x){return x.id===id;});} };
+
+  /* API -> format écrans d'admin */
+  function toRecord(c) {
+    var hints = (c.hints || []).map(function (h) { return h.content; });
+    return {
+      id: c.id,
+      title: c.title,
+      category: c.category,
+      level: c.difficulty,
+      points: c.points,
+      status: c.status || "draft",
+      objective: c.objective || "",
+      scenario: c.scenario_fr || c.scenario || "",
+      instructions: c.instructions || "",
+      result: c.expected_submission || "",
+      flag: "",
+      hint1: hints[0] || "",
+      hint2: hints[1] || "",
+      hints: hints,
+      section: c.chapter || c.stage_code || "",
+      minutes: c.estimated_minutes || 20,
+      tags: c.tags || [],
+      author: c.author || "",
+      solution: c.solution || ""
+    };
+  }
+
+  function list() {
+    return global.PigHackAPI.request("GET", "/challenges/all").then(function (items) {
+      return items.map(toRecord);
+    });
+  }
+
+  function byId(id) {
+    return global.PigHackAPI.request("GET", "/challenges/" + encodeURIComponent(id) + "/admin").then(toRecord);
+  }
+
+  function buildPayload(record, existing) {
+    return {
+      id: record.id,
+      path_id: (existing && existing.path_id) || "admin",
+      stage_code: (existing && existing.stage_code) || "admin",
+      stage_order: (existing && existing.stage_order) || 90,
+      challenge_order: (existing && existing.challenge_order) || 0,
+      chapter: record.section || null,
+      title: record.title,
+      category: normalizeCategory(record.category),
+      difficulty: normalizeDifficulty(record.level),
+      estimated_minutes: Number(record.minutes) || 20,
+      prerequisite_ids: [],
+      status: record.status === "published" ? "published" : record.status === "archived" ? "archived" : "draft",
+      points: Number(record.points) || 100,
+      objective: record.objective || null,
+      scenario: record.scenario || null,
+      environment: record.environment || null,
+      instructions: record.instructions || null,
+      expected_submission: record.result || null,
+      solution: record.solution || null,
+      safety_and_cleanup: null,
+      tags: record.tags || [],
+      version: 1,
+      hints: (record.hints || []).filter(Boolean).map(function (content, i) {
+        return { hint_order: i + 1, content: content, points_cost: 0 };
+      }),
+      materials: [],
+      flag_secret: record.flag || undefined
+    };
+  }
+
+  function save(record, existing) {
+    var payload = buildPayload(record, existing);
+    if (existing) {
+      var flag = payload.flag_secret;
+      delete payload.flag_secret;
+      return global.PigHackAPI.request("PUT", "/challenges/" + encodeURIComponent(record.id), payload).then(function () {
+        if (flag && flag !== "••••••••••••••••••••" && /^PGH\{[^}]+\}$/.test(flag)) {
+          return global.PigHackAPI.request("PUT", "/challenges/" + encodeURIComponent(record.id) + "/flag", { flag: flag });
+        }
+      });
+    }
+    return global.PigHackAPI.request("POST", "/challenges/", payload);
+  }
+
+  function setStatus(id, status) {
+    return global.PigHackAPI.request("PUT", "/challenges/" + encodeURIComponent(id), { status: status });
+  }
+
+  function remove(id) {
+    return global.PigHackAPI.request("DELETE", "/challenges/" + encodeURIComponent(id));
+  }
+
+  global.PigHackChallenges = {
+    list: list,
+    byId: byId,
+    save: save,
+    setStatus: setStatus,
+    remove: remove,
+    normalizeCategory: normalizeCategory,
+    normalizeDifficulty: normalizeDifficulty
+  };
 })(window);

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>PIGHACK — Entraînement CTF</title>
+<meta name="description" content="PIGHACK — Plateforme d'entraînement CTF, Pigier Bénin. Des défis par catégorie, des indices, et un classement pour progresser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+<style>
+  /* Page d'accueil en mode landing — disposition d'ensemble uniquement. */
+  .lp-hero { text-align: center; padding: 4.5rem 0 3rem; }
+  .lp-hero .logo-lg { width: 150px; height: 150px; object-fit: contain; margin: 0 auto 1.5rem; display: block; }
+  .lp-hero h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); line-height: 1.1; margin-bottom: .75rem; }
+  .lp-hero .sub { font-size: 1.15rem; color: var(--fg-dim); max-width: 640px; margin: 0 auto 2rem; }
+  .lp-cta { display: flex; gap: .85rem; justify-content: center; flex-wrap: wrap; }
+
+  .lp-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 4rem 0; }
+  .lp-feature { background: linear-gradient(135deg, rgba(24,24,27,.6), rgba(9,9,11,.5)); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.4rem; }
+  .lp-feature .ico { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(9,9,11,.8); display: grid; place-items: center; margin-bottom: .9rem; color: var(--cyan); }
+  .lp-feature.red .ico { color: var(--red); }
+  .lp-feature h3 { font-size: 1.05rem; margin-bottom: .4rem; }
+  .lp-feature p { font-size: .92rem; margin: 0; }
+
+  .lp-cats { margin: 4rem 0; }
+  .lp-cats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .85rem; }
+  .lp-cat { border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: var(--radius); background: var(--panel); padding: 1rem .9rem; }
+  .lp-cat .n { font-family: var(--font-display); font-size: 1rem; color: var(--accent); }
+  .lp-cat .c { font-size: .74rem; color: var(--fg-mute); margin-top: .15rem; }
+
+  .lp-cta-final { text-align: center; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); padding: 2.5rem 1.5rem; margin: 4rem 0 2rem; }
+  .lp-cta-final h2 { font-size: 1.5rem; }
+  .lp-cta-final p { max-width: 520px; margin: 0 auto 1.5rem; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap">
+
+      <!-- HERO -->
+      <section class="lp-hero">
+        <img src="pighack-logo.webp" alt="PIGHACK" class="logo-lg">
+        <h1>
+          <span class="logo-word" style="font-size:inherit">
+            <span class="logo-pig">PIG</span><span class="logo-hack">HACK</span>
+          </span>
+        </h1>
+        <p class="sub">
+          Une plateforme d'entraînement CTF pour les étudiants de Pigier Bénin.
+          Des défis par catégorie, un flag par piège, et un classement pour
+          mesurer vos progrès.
+        </p>
+        <div class="lp-cta">
+          <a class="btn btn-primary" href="inscription.html">Commencer l’entraînement</a>
+          <a class="btn" href="defis.html">Voir les défis</a>
+        </div>
+      </section>
+
+      <div class="alert alert-warn" id="bandeau" hidden></div>
+
+      <!-- CHIFFRES -->
+      <section class="stat-grid" id="chiffres">
+        <div class="kpi"><div class="kpi-label">Catégories</div><div class="kpi-value">—</div></div>
+        <div class="kpi"><div class="kpi-label">Défis</div><div class="kpi-value">—</div></div>
+        <div class="kpi"><div class="kpi-label">Joueurs</div><div class="kpi-value">—</div></div>
+        <div class="kpi"><div class="kpi-label">Résolutions</div><div class="kpi-value">—</div></div>
+      </section>
+
+      <!-- CE QUI T'ATTEND -->
+      <section class="lp-features">
+        <div class="lp-feature">
+          <div class="ico">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          </div>
+          <h3>Remonte les traces</h3>
+          <p>Linux, Web, Forensics, Crypto, Réseau, Reverse, Pwn. Chaque catégorie ouvre une piste différente.</p>
+        </div>
+        <div class="lp-feature red">
+          <div class="ico">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V4s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg>
+          </div>
+          <h3>Un flag, une preuve</h3>
+          <p>Chaque flag validé rapporte ses points. Le premier à le trouver prend le premier sang.</p>
+        </div>
+        <div class="lp-feature">
+          <div class="ico">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.4 1 6.7L12 17l-5.5 3 1-6.7L3 8.9 9 8z"/></svg>
+          </div>
+          <h3>Affronte les autres</h3>
+          <p>Le classement suit les résolutions. Un seul effort fait la différence au sommet.</p>
+        </div>
+      </section>
+
+      <!-- CATÉGORIES -->
+      <section class="lp-cats">
+        <div class="admin-title"><h2>Les catégories</h2></div>
+        <div class="lp-cats-grid" id="cats"></div>
+      </section>
+
+      <!-- CTA FINAL -->
+      <section class="lp-cta-final">
+        <h2>Prêt à vous entraîner ?</h2>
+        <p>Crée ton compte, choisis ta catégorie, et mets la main sur le premier flag. Le reste n'est qu'une question de méthode.</p>
+        <div class="lp-cta">
+          <a class="btn btn-primary" href="inscription.html">Créer mon compte</a>
+          <a class="btn" href="regles.html">Lire les règles</a>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+
+  Promise.all([
+    API.scoreboard().catch(function () { return null; }),
+    API.categories().catch(function () { return null; })
+  ]).then(function (res) {
+    var board = res[0], cats = res[1];
+    var vals = document.querySelectorAll("#chiffres .kpi-value");
+    var nbCats = cats ? cats.length : 0;
+    vals[0].textContent = nbCats;
+    vals[1].textContent = board ? board.total_challenges : "—";
+    vals[2].textContent = board ? board.total_players : "—";
+    vals[3].textContent = board ? board.total_solves : "—";
+
+    // Aucun contenu publié : on invite plutôt que d'afficher une grille vide.
+    var band = document.getElementById("bandeau");
+    if (nbCats === 0 && band) {
+      band.className = "alert alert-info";
+      band.textContent = "Les épreuves ne sont pas encore publiées. Revenez d'ici peu.";
+      band.hidden = false;
+    }
+  });
+
+  API.categories().then(function (cats) {
+    var box = document.getElementById("cats");
+    UI.clear(box);
+    cats.forEach(function (c) {
+      box.appendChild(UI.el("a", {
+        class: "lp-cat", href: "defis.html?cat=" + encodeURIComponent(c.slug),
+        style: "--accent:" + (c.accent || "#22d3ee")
+      }, [
+        UI.el("div", { class: "n", text: c.name }),
+        UI.el("div", { class: "c", text: c.description || "" })
+      ]));
+    });
+  }).catch(function () {});
+
+  API.settings().then(function (s) {
+    var b = document.getElementById("bandeau");
+    if (!s.registrations_open) {
+      b.textContent = "Les inscriptions sont fermées pour le moment.";
+      b.hidden = false;
+    }
+  }).catch(function () {});
+});
+</script>
+</body>
+</html>

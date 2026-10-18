@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="fr" data-no-chrome="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Administration — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+<style>
+  .adm-toolbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.25rem; }
+  .adm-btn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 7px; padding: .45rem .85rem; font-size: .87rem; cursor: pointer; }
+  .adm-btn:hover { border-color: #52525b; }
+  .adm-btn-primary { border-color: transparent; background: linear-gradient(135deg, var(--cyan), var(--red)); color: #07070a; font-weight: 700; }
+  .adm-btn-danger { color: #fca5a5; border-color: #4c1d1d; }
+  .adm-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; }
+  .field-inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+  .empty-note { color: var(--fg-mute); font-size: .88rem; padding: 1rem 0; }
+</style>
+</head>
+<body>
+<div class="shell" style="display:block">
+  <div id="admin-root" class="wrap" style="padding-top:0">
+    <div class="loading">Chargement de l'espace organisateur…</div>
+  </div>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script src="assets/challenge-form.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+
+  // Garde admin : vérification côté serveur du rôle.
+  API.requireAuth({ admin: true, login: "connexion.html" }).then(function (me) {
+    if (!me) return;
+    var vue = new URLSearchParams(location.search).get("vue") || "dashboard";
+    var main = UI.mountAdminShell(vue);
+    document.querySelector(".loading")?.remove();
+    render(main, vue);
+  });
+
+  function render(main, vue) {
+    if (vue === "dashboard") dashboard(main);
+    else if (vue === "challenges") challenges(main);
+    else if (vue === "users") users(main);
+    else if (vue === "submissions") submissions(main);
+    else log(main);
+  }
+
+  function head(main, kicker, title, desc) {
+    var h = UI.el("header", { class: "admin-head" }, [
+      UI.el("div", { class: "kicker", text: kicker }),
+      UI.el("h1", { text: title }),
+      UI.el("p", { text: desc })
+    ]);
+    main.appendChild(h);
+    return h;
+  }
+
+  function panelTitle(main, title) {
+    main.appendChild(UI.el("div", { class: "admin-title" }, [UI.el("h2", { text: title })]));
+  }
+
+  /* --------------------------- Tableau de bord -------------------------- */
+
+  function dashboard(main) {
+    head(main, "Espace organisateur", "Tableau de bord", "Vue d'ensemble de la plateforme.");
+
+    API.adminStats().then(function (s) {
+      var grid = UI.el("div", { class: "stat-grid", style: "margin-bottom:2rem" });
+      [
+        ["Joueurs", s.users_total, s.users_active + " actif(s)"],
+        ["Défis", s.challenges_total, s.challenges_active + " publié(s)"],
+        ["Catégories", s.categories_total, ""],
+        ["Résolutions", s.solves_total, s.submissions_total + " soumission(s)"],
+        ["Taux de réussite", s.success_rate + " %", ""]
+      ].forEach(function (c) {
+        grid.appendChild(UI.el("div", { class: "kpi" }, [
+          UI.el("div", { class: "kpi-top" }, [UI.el("div", { class: "kpi-label", text: c[0] })]),
+          UI.el("div", { class: "kpi-value", text: String(c[1]) }),
+          UI.el("div", { class: "kpi-sub", text: c[2] })
+        ]));
+      });
+      main.appendChild(grid);
+
+      // Statut du CTF (toggles) — comme le panneau de benincTF.
+      var p = UI.el("div", { class: "panel" });
+      panelTitle(main, "Statut de la plateforme");
+      var box = UI.el("div", {});
+      p.appendChild(box);
+
+      function toggleRow(label, hint, key) {
+        var row = UI.el("button", { class: "toggle-row", type: "button" }, [
+          UI.el("span", {}, [
+            UI.el("span", { class: "lb", text: label }),
+            UI.el("span", { class: "ht", text: hint })
+          ])
+        ]);
+        var sw = UI.el("span", { class: "switch" });
+        row.appendChild(sw);
+        return row;
+      }
+
+      API.settings().then(function (st) {
+        var rows = [
+          [toggleRow("Défis ouverts", "Les joueurs peuvent valider des flags", "challenges_open"), st.challenges_open, "challenges_open"],
+          [toggleRow("Inscriptions ouvertes", "Les nouveaux comptes sont acceptés", "registrations_open"), st.registrations_open, "registrations_open"],
+          [toggleRow("Classement public", "Le scoreboard est visible par tous", "scoreboard_public"), st.scoreboard_public, "scoreboard_public"]
+        ];
+        rows.forEach(function (r) {
+          var row = r[0];
+          row.appendChild(UI.el("span", { class: "switch" + (r[1] ? " on" : "") }));
+          row.addEventListener("click", function () {
+            var next = !r[1];
+            var payload = {}; payload[r[2]] = next;
+            API.request("PUT", "/settings", payload).then(function () { location.reload(); })
+              .catch(function (e) { UI.showAlert(box, e.message); });
+          });
+          box.appendChild(row);
+        });
+      });
+
+      main.appendChild(p);
+    }).catch(function (e) {
+      main.appendChild(UI.el("div", { class: "alert alert-err", text: e.message }));
+    });
+  }
+
+  var ADMIN_LINKS_CAT = "categories";
+  /* ------------------------- Catégories (colonnes) ---------------------- */
+
+  function loadCategories(panel) {
+    UI.clear(panel);
+    panel.appendChild(UI.el("div", { class: "admin-title" }, [UI.el("h2", { text: "Catégories" })]));
+
+    var list = UI.el("div", { class: "row", style: "gap:.5rem;margin-bottom:.9rem" });
+    panel.appendChild(list);
+
+    var err = UI.el("div", { class: "alert alert-err", hidden: "hidden" });
+    panel.appendChild(err);
+
+    var form = UI.el("form", { class: "field-inline", style: "align-items:end" });
+    var name = UI.el("input", { type: "text", placeholder: "Nom (ex. Forensic)" });
+    var desc = UI.el("input", { type: "text", placeholder: "Description" });
+    var accent = UI.el("input", { type: "text", value: "#22d3ee", style: "max-width:110px" });
+    form.appendChild(UI.el("div", { class: "field" }, [UI.el("label", { text: "Nom" }), name]));
+    form.appendChild(UI.el("div", { class: "field" }, [UI.el("label", { text: "Description" }), desc]));
+    form.appendChild(UI.el("div", { class: "field" }, [UI.el("label", { text: "Couleur" }), accent]));
+    form.appendChild(UI.el("button", { class: "adm-btn adm-btn-primary", type: "submit", text: "Ajouter" }));
+    panel.appendChild(form);
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var n = name.value.trim();
+      if (!n) { UI.showAlert(err, "Le nom est obligatoire."); return; }
+      // Slug ASCII : on retire les diacritiques sans regex Unicode fragile.
+      var slug = n.toLowerCase().normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      API.request("POST", "/admin/categories", {
+        slug: slug, name: n, description: desc.value.trim(),
+        accent: accent.value.trim() || "#22d3ee", order_index: 99
+      }).then(function () { loadCategories(panel); })
+       .catch(function (error) { UI.showAlert(err, error.message); });
+    });
+
+    API.adminCategories().then(function (cats) {
+      UI.clear(list);
+      if (!cats.length) {
+        list.appendChild(UI.el("span", { class: "empty-note", text: "Aucune catégorie. Ajoutez-en pour construire la grille." }));
+        return;
+      }
+      cats.forEach(function (c) {
+        list.appendChild(UI.el("span", {
+          class: "lp-cat", style: "--accent:" + (c.accent || "#22d3ee") + ";min-width:150px"
+        }, [UI.el("div", { class: "n", text: c.name })]));
+      });
+    }).catch(function (error) { UI.showAlert(err, error.message); });
+  }
+
+  /* ------------------------------- Défis -------------------------------- */
+
+  function challenges(main) {
+    head(main, "Espace organisateur", "Défis", "Créer, publier et gérer les épreuves.");
+
+    // --- Catégories (colonnes de la grille) ---
+    var catPanel = UI.el("div", { class: "panel mb-3" });
+    main.appendChild(catPanel);
+    loadCategories(catPanel);
+
+    var toolbar = UI.el("div", { class: "adm-toolbar" });
+    toolbar.appendChild(UI.el("button", {
+      class: "adm-btn adm-btn-primary", text: "+ Nouveau défi",
+      onclick: function () { ouvrirFormulaire(main); }
+    }));
+    main.appendChild(toolbar);
+
+    var table = UI.el("div", { class: "panel table-panneau" });
+    main.appendChild(table);
+
+    API.adminChallenges().then(function (list) {
+      UI.clear(table);
+      if (!list.length) {
+        table.appendChild(UI.el("p", { class: "empty-note", text: "Aucun défi. Créez le premier." }));
+        return;
+      }
+      var t = UI.el("table", { class: "table" }, [
+        UI.el("thead", {}, UI.el("tr", {}, [
+          UI.el("th", { text: "Titre" }), UI.el("th", { text: "Catégorie" }),
+          UI.el("th", { text: "Cible" }), UI.el("th", { text: "Difficulté" }),
+          UI.el("th", { text: "Pts" }), UI.el("th", { text: "Rés." }),
+          UI.el("th", { text: "Statut" }), UI.el("th", { text: "" })
+        ]))
+      ]);
+      var tb = UI.el("tbody");
+      list.forEach(function (c) {
+        var tr = UI.el("tr");
+        tr.appendChild(UI.el("td", { text: c.title }));
+        var cible = UI.el("td", { class: "small muted" });
+        if (c.target_type === "url") {
+          cible.appendChild(UI.el("span", { class: "chip", text: "URL" }));
+          cible.appendChild(UI.el("div", {
+            style: "margin-top:.25rem;font-family:var(--font-mono);font-size:.7rem;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",
+            title: c.target_url, text: c.target_url || "—"
+          }));
+        } else {
+          cible.appendChild(UI.el("span", { class: "chip", text: (c.files || []).length + " fichier(s)" }));
+        }
+        tr.appendChild(cible);
+        tr.appendChild(UI.el("td", { class: "small", text: UI.DIFF_LABEL[c.difficulty] || c.difficulty }));
+        tr.appendChild(UI.el("td", { class: "num", text: String(c.points) }));
+        tr.appendChild(UI.el("td", { class: "num", text: String(c.solve_count) }));
+        tr.appendChild(UI.el("td", { text: c.status }));
+        var actions = UI.el("td", { class: "right", style: "display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:wrap" }, [
+          UI.el("button", {
+            class: "adm-btn", text: "Modifier",
+            onclick: function () { ouvrirFormulaire(main, c); }
+          }),
+          UI.el("button", {
+            class: "adm-btn", text: "Fichiers",
+            onclick: function () { gererFichiers(main, c); }
+          }),
+          UI.el("button", {
+            class: "adm-btn adm-btn-danger", text: "Supprimer",
+            onclick: function () {
+              if (!confirm("Supprimer « " + c.title + " » ?\n\nLes résolutions associées seront perdues.")) return;
+              API.adminDeleteChallenge(c.id).then(function () { location.reload(); })
+                .catch(function (e) { alert(e.message); });
+            }
+          })
+        ]);
+        tr.appendChild(actions);
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb);
+      table.appendChild(t);
+    }).catch(function (e) {
+      table.appendChild(UI.el("div", { class: "alert alert-err", text: e.message }));
+    });
+  }
+
+  /* Formulaire de création — voir assets/challenge-form.js
+     (reproduction de ChallengeForm.tsx de benincTF, adaptée au modèle Jeopardy). */
+  function ouvrirFormulaire(main, defi) {
+    var zone = UI.el("div", { class: "panel mb-3", id: "zone-formulaire" });
+    var precedente = document.getElementById("zone-formulaire");
+    if (precedente) precedente.remove();
+
+    // Le formulaire s'insère juste sous la barre d'actions du tableau.
+    main.insertBefore(zone, main.querySelector(".panel.table-panneau") || main.children[2]);
+    zone.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    API.adminCategories().then(function (cats) {
+      window.ChallengeForm.monter(zone, cats, function () { location.reload(); }, defi || null);
+    }).catch(function (e) {
+      UI.showAlert(zone, e.message || "Impossible de charger les catégories.");
+    });
+  }
+
+  /* Gestion des fichiers d'un défi (liste + dépôt + retrait). */
+  function gererFichiers(main, defi) {
+    var precedente = document.getElementById("zone-formulaire");
+    if (precedente) precedente.remove();
+
+    var zone = UI.el("div", { class: "panel mb-3", id: "zone-formulaire" });
+    zone.appendChild(UI.el("h3", { text: "Fichiers — " + defi.title }));
+    var liste = UI.el("div", { class: "cf-liste-fichiers" });
+    var err = UI.el("div", { class: "alert alert-err", hidden: "hidden" });
+    zone.appendChild(err);
+    zone.appendChild(liste);
+
+    function rafraichir() {
+      API.adminChallenges().then(function (listeDefis) {
+        var courant = listeDefis.filter(function (d) { return d.id === defi.id; })[0];
+        UI.clear(liste);
+        var fichiers = (courant && courant.files) || [];
+        if (!fichiers.length) {
+          liste.appendChild(UI.el("p", { class: "cf-aide", text: "Aucun fichier attaché." }));
+        }
+        fichiers.forEach(function (f) {
+          liste.appendChild(UI.el("div", { class: "cf-fichier" }, [
+            UI.el("span", { class: "n", text: f.original_name }),
+            UI.el("span", {}, [
+              UI.el("span", { class: "t", text: Math.round(f.size / 1024) + " Ko " }),
+              UI.el("button", {
+                class: "adm-btn adm-btn-danger", type: "button", text: "Retirer",
+                onclick: function () {
+                  if (!confirm("Retirer " + f.original_name + " ?")) return;
+                  API.request("DELETE", "/admin/challenges/" + defi.id + "/files/" + f.id)
+                    .then(function () { rafraichir(); })
+                    .catch(function (e) { UI.showAlert(err, e.message); });
+                }
+              })
+            ])
+          ]));
+        });
+      }).catch(function (e) { UI.showAlert(err, e.message); });
+    }
+
+    var input = UI.el("input", { type: "file", multiple: true });
+    input.addEventListener("change", function () {
+      var envois = Array.prototype.map.call(input.files, function (f) {
+        var fd = new FormData();
+        fd.append("file", f, f.name);
+        return API.request("POST", "/admin/challenges/" + defi.id + "/files", fd);
+      });
+      Promise.all(envois).then(function () { input.value = ""; rafraichir(); })
+        .catch(function (e) { UI.showAlert(err, e.message || "Dépôt impossible."); });
+    });
+
+    zone.appendChild(UI.el("div", { class: "cf-fichiers" }, [input]));
+    zone.appendChild(UI.el("div", { class: "cf-actions", style: "margin-top:1rem" }, [
+      UI.el("button", { class: "adm-btn", type: "button", text: "Fermer",
+        onclick: function () { zone.remove(); } })
+    ]));
+    main.insertBefore(zone, main.querySelector(".panel.table-panneau") || main.children[2]);
+    rafraichir();
+    zone.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+
+  /* ---------------------------- Utilisateurs ---------------------------- */
+
+  function users(main) {
+    head(main, "Espace organisateur", "Utilisateurs", "Comptes, rôles et statuts.");
+
+    var moi = API.getStoredUser();
+    var filtre = "";
+
+    var outils = UI.el("div", { class: "adm-toolbar" }, [
+      UI.el("input", {
+        type: "search", placeholder: "Rechercher un pseudo ou un e-mail",
+        style: "flex:1;min-width:220px;padding:.45rem .7rem;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--fg)"
+      }),
+      UI.el("span", { class: "chip", id: "bannis-compte", text: "0 banni(s)" })
+    ]);
+    var recherche = outils.querySelector("input");
+    recherche.addEventListener("input", function () { filtre = recherche.value.trim().toLowerCase(); });
+    main.appendChild(outils);
+
+    var panel = UI.el("div", { class: "panel" });
+    main.appendChild(panel);
+
+    function bannir(u, banni) {
+      var action = banni ? "Bannir" : "Réactiver";
+      var question = banni
+        ? "Bannir " + u.username + " ?\n\nSon compte sera bloqué partout sur la plateforme : il verra une page « accès refusé » et ne pourra plus valider aucun flag."
+        : "Réactiver le compte de " + u.username + " ?";
+      if (!confirm(question)) return;
+
+      API.adminSetStatus(u.id, banni ? "banned" : "active").then(function () {
+        location.reload();
+      }).catch(function (e) { alert(e.message); });
+    }
+
+    API.adminUsers().then(function (list) {
+      UI.clear(panel);
+
+      var nbBannis = list.filter(function (u) { return u.status === "banned"; }).length;
+      var chip = document.getElementById("bannis-compte");
+      if (chip) chip.textContent = nbBannis + " banni(s)";
+
+      var t = UI.el("table", { class: "table" }, [
+        UI.el("thead", {}, UI.el("tr", {}, [
+          UI.el("th", { text: "Pseudo" }), UI.el("th", { text: "E-mail" }),
+          UI.el("th", { class: "right", text: "Pts" }), UI.el("th", { text: "Rôle" }),
+          UI.el("th", { text: "Statut" }), UI.el("th", { text: "" })
+        ]))
+      ]);
+      var tb = UI.el("tbody");
+
+      list.filter(function (u) {
+        if (!filtre) return true;
+        return u.username.toLowerCase().indexOf(filtre) !== -1 ||
+               String(u.email).toLowerCase().indexOf(filtre) !== -1;
+      }).forEach(function (u) {
+        var estMoi = moi && moi.id === u.id;
+        var banni = u.status === "banned";
+
+        var tr = UI.el("tr", { style: banni ? "opacity:.55" : "" });
+        tr.appendChild(UI.el("td", {}, [
+          UI.el("span", { text: u.username }),
+          estMoi ? UI.el("span", { class: "chip", text: "vous", style: "margin-left:.4rem" }) : null
+        ]));
+        tr.appendChild(UI.el("td", { class: "small muted", text: u.email }));
+        tr.appendChild(UI.el("td", { class: "num", text: String(u.points) }));
+        tr.appendChild(UI.el("td", { text: u.role }));
+
+        tr.appendChild(UI.el("td", {}, UI.el("span", {
+          class: "chip" + (banni ? " chip-blood" : " chip-solved"),
+          text: banni ? "Banni" : "Actif"
+        })));
+
+        var actions = UI.el("td", { class: "right", style: "display:flex;gap:.4rem;justify-content:flex-end" });
+
+        if (!estMoi) {
+          actions.appendChild(UI.el("button", {
+            class: "adm-btn", text: u.role === "admin" ? "Rétrograder" : "Promouvoir admin",
+            onclick: function () {
+              var role = u.role === "admin" ? "user" : "admin";
+              if (role === "admin" && !confirm("Promouvoir " + u.username + " en administrateur ?")) return;
+              API.adminSetRole(u.id, role).then(function () { location.reload(); })
+                .catch(function (e) { alert(e.message); });
+            }
+          }));
+          actions.appendChild(UI.el("button", {
+            class: banni ? "adm-btn" : "adm-btn adm-btn-danger",
+            text: banni ? "Réactiver" : "Bannir",
+            onclick: function () { bannir(u, !banni); }
+          }));
+        } else {
+          actions.appendChild(UI.el("span", { class: "small muted", text: "—" }));
+        }
+
+        tr.appendChild(actions);
+        tb.appendChild(tr);
+      });
+
+      t.appendChild(tb);
+      panel.appendChild(t);
+    }).catch(function (e) {
+      panel.appendChild(UI.el("div", { class: "alert alert-err", text: e.message }));
+    });
+  }
+
+  /* ---------------------------- Soumissions ----------------------------- */
+
+  function submissions(main) {
+    head(main, "Espace organisateur", "Soumissions", "Historique des flags envoyés.");
+    var panel = UI.el("div", { class: "panel" });
+    main.appendChild(panel);
+
+    API.adminSubmissions().then(function (list) {
+      UI.clear(panel);
+      if (!list.length) { panel.appendChild(UI.el("p", { class: "empty-note", text: "Aucune soumission." })); return; }
+      var t = UI.el("table", { class: "table" }, [
+        UI.el("thead", {}, UI.el("tr", {}, [
+          UI.el("th", { text: "Joueur" }), UI.el("th", { text: "Défi" }),
+          UI.el("th", { text: "Flag soumis" }), UI.el("th", { text: "Résultat" }),
+          UI.el("th", { text: "Quand" })
+        ]))
+      ]);
+      var tb = UI.el("tbody");
+      list.slice(0, 200).forEach(function (s) {
+        var tr = UI.el("tr");
+        tr.appendChild(UI.el("td", { text: s.username }));
+        tr.appendChild(UI.el("td", { text: s.challenge_title }));
+        tr.appendChild(UI.el("td", { class: "mono small", text: s.submitted_flag }));
+        tr.appendChild(UI.el("td", {}, UI.el("span", {
+          class: "chip " + (s.correct ? "chip-solved" : ""),
+          text: s.correct ? "Correct" : "Faux"
+        })));
+        tr.appendChild(UI.el("td", { class: "small muted", text: new Date(s.submitted_at).toLocaleString("fr-FR") }));
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb);
+      panel.appendChild(t);
+    }).catch(function (e) {
+      panel.appendChild(UI.el("div", { class: "alert alert-err", text: e.message }));
+    });
+  }
+
+  /* -------------------------------- Journal ------------------------------ */
+
+  function log(main) {
+    head(main, "Espace organisateur", "Journal", "Événements de la plateforme.");
+    var panel = UI.el("div", { class: "panel" });
+    main.appendChild(panel);
+
+    API.adminLogs().then(function (list) {
+      UI.clear(panel);
+      if (!list.length) { panel.appendChild(UI.el("p", { class: "empty-note", text: "Journal vide." })); return; }
+      var t = UI.el("table", { class: "table" }, [
+        UI.el("thead", {}, UI.el("tr", {}, [
+          UI.el("th", { text: "Niveau" }), UI.el("th", { text: "Message" }),
+          UI.el("th", { text: "Auteur" }), UI.el("th", { text: "Quand" })
+        ]))
+      ]);
+      var tb = UI.el("tbody");
+      list.forEach(function (l) {
+        var tr = UI.el("tr");
+        tr.appendChild(UI.el("td", { class: "small", text: l.level }));
+        tr.appendChild(UI.el("td", { text: l.message }));
+        tr.appendChild(UI.el("td", { class: "small muted", text: l.actor || "—" }));
+        tr.appendChild(UI.el("td", { class: "small muted", text: new Date(l.created_at).toLocaleString("fr-FR") }));
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb);
+      panel.appendChild(t);
+    }).catch(function (e) {
+      panel.appendChild(UI.el("div", { class: "alert alert-err", text: e.message }));
+    });
+  }
+});
+</script>
+</body>
+</html>

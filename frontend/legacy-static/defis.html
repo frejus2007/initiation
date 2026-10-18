@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Défis — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap">
+      <div class="spread mb-3">
+        <div>
+          <h1 class="mb-0">Grille des défis</h1>
+          <p class="mb-0 small muted">Des défis classés par catégorie et par palier de points.</p>
+        </div>
+        <div class="row">
+          <span class="chip chip-solved">Résolu</span>
+          <span class="chip chip-blood">Premier sang</span>
+        </div>
+      </div>
+
+      <div class="alert alert-ok" id="bienvenue" hidden>Compte créé. Bonne chasse.</div>
+      <div class="alert alert-warn" id="ferme" hidden>Les défis sont temporairement fermés.</div>
+
+      <div class="loading" id="chargement">Chargement de la grille…</div>
+      <div class="board" id="grille"></div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+  var grille = document.getElementById("grille");
+
+  if (new URLSearchParams(location.search).get("bienvenue")) {
+    document.getElementById("bienvenue").hidden = false;
+  }
+
+  // La grille est publique ; l'API enrichit chaque ligne avec `solved` quand
+  // un jeton est présent. Sans session, la page reste consultable.
+  API.challenges().then(function (challenges) {
+    document.getElementById("chargement").remove();
+    render(challenges);
+  }).catch(function (error) {
+    document.getElementById("chargement").textContent = error.message || "Grille indisponible.";
+  });
+
+  function render(challenges) {
+    UI.clear(grille);
+    if (!challenges.length) {
+      grille.appendChild(UI.el("p", { class: "empty", text: "Aucun défi publié pour le moment." }));
+      return;
+    }
+
+    // Regroupement par catégorie, puis par palier de points (100, 200, 300…).
+    var parCat = {};
+    challenges.forEach(function (c) {
+      (parCat[c.category_name || "Sans catégorie"] = parCat[c.category_name || "Sans catégorie"] || []).push(c);
+    });
+
+    // Les points possibles, triés : le tableau se lit par lignes de même valeur.
+    var paliers = [];
+    challenges.forEach(function (c) {
+      if (paliers.indexOf(c.points) === -1) paliers.push(c.points);
+    });
+    paliers.sort(function (a, b) { return a - b; });
+
+    var noms = Object.keys(parCat).sort();
+
+    noms.forEach(function (nom) {
+      var accent = (parCat[nom][0] || {}).category_accent || "#22d3ee";
+      var bloc = UI.el("section");
+
+      bloc.appendChild(UI.el("div", {
+        class: "cat-head mb-2",
+        style: "--accent:" + accent
+      }, [
+        UI.el("h3", { text: nom }),
+        UI.el("p", { text: (parCat[nom][0] || {}).category_slug || "" })
+      ]));
+
+      paliers.forEach(function (points) {
+        var ligne = UI.el("div", { class: "board-row tiers-" + Math.min(paliers.length, 5) });
+
+        noms.forEach(function (autre) {
+          // On ne dessine une case que si CETTE catégorie a un défi à ce palier.
+          var trouve = parCat[autre].filter(function (c) { return c.points === points; })[0];
+          if (!trouve) {
+            ligne.appendChild(UI.el("div", { class: "tile is-locked", "aria-hidden": "true" }));
+            return;
+          }
+          ligne.appendChild(tile(trouve));
+        });
+
+        bloc.appendChild(ligne);
+      });
+
+      grille.appendChild(bloc);
+    });
+  }
+
+  function tile(c) {
+    var classes = "tile";
+    if (c.solved) classes += " is-solved";
+
+    var foot = [];
+    if (c.solved) {
+      foot.push(UI.el("span", { class: "chip chip-solved", text: "Résolu" }));
+    } else if (c.first_blood) {
+      foot.push(UI.el("span", {
+        class: "chip chip-blood",
+        text: "1er sang : " + String(c.first_blood).slice(0, 12)
+      }));
+    } else {
+      foot.push(UI.el("span", { class: "chip", text: (c.solve_count || 0) + " résolution(s)" }));
+    }
+    if (c.hint_count) foot.push(UI.el("span", { class: "chip", text: c.hint_count + " indice(s)" }));
+
+    return UI.el("a", {
+      class: classes,
+      href: "defi.html?slug=" + encodeURIComponent(c.slug),
+      style: "--accent:" + (c.category_accent || "#22d3ee")
+    }, [
+      UI.el("div", { class: "tile-top" }, [
+        UI.el("span", { class: "tile-title", text: c.title }),
+        UI.el("span", { class: "tile-points", text: c.points })
+      ]),
+      UI.el("div", { class: "tile-foot" }, foot)
+    ]);
+  }
+});
+</script>
+</body>
+</html>

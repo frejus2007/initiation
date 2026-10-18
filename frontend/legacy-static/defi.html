@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Défi — PIGHACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<div class="shell">
+  <main>
+    <div class="wrap">
+      <div class="loading" id="chargement">Chargement du défi…</div>
+      <div id="contenu" hidden>
+        <nav class="breadcrumb"><a href="defis.html">← Retour à la grille</a></nav>
+
+        <div class="layout-split">
+          <div>
+            <header class="challenge-head">
+              <h1 id="titre"></h1>
+              <div class="challenge-meta" id="meta"></div>
+            </header>
+
+            <div class="panel">
+              <h2>Énoncé</h2>
+              <div class="challenge-body" id="enonce"></div>
+            </div>
+
+            <div class="panel" id="zone-fichiers" hidden>
+              <h2>Fichiers de l’exercice</h2>
+              <div id="fichiers" class="stack"></div>
+            </div>
+
+            <div class="panel" id="zone-soumission">
+              <h2>Soumettre le flag</h2>
+              <div class="alert alert-err" id="soumission-err" hidden></div>
+              <div class="alert alert-ok" id="soumission-ok" hidden></div>
+              <form id="form-flag">
+                <div class="field">
+                  <label for="flag">Flag</label>
+                  <input type="text" id="flag" name="flag" class="mono" placeholder="PGH{...}" autocomplete="off" spellcheck="false" required>
+                  <div class="help">Format attendu : <span class="mono" id="format-exemple"></span></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Valider</button>
+                <span class="small muted" id="tentatives"></span>
+              </form>
+            </div>
+          </div>
+
+          <aside class="stack sticky-side">
+            <div class="panel">
+              <h2>Indices</h2>
+              <p class="small muted">Chaque indice débloqué est définitif et coûte des points.</p>
+              <div class="stack" id="indices"></div>
+            </div>
+
+            <div class="panel">
+              <h2>Statistiques</h2>
+              <div class="stack small" id="stats"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/pighack.js?v=6"></script>
+<script src="assets/chrome.js?v=6"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var API = window.Pighack, UI = window.UI;
+  var slug = new URLSearchParams(location.search).get("slug");
+
+  if (!slug) { location.replace("defis.html"); return; }
+
+  // Un défi se consulte librement, mais résoudre suppose un compte.
+  var challenge = null;
+
+  API.challenge(slug).then(function (c) {
+    challenge = c;
+    render(c);
+  }).catch(function (error) {
+    document.getElementById("chargement").textContent = error.message || "Défi introuvable.";
+  });
+
+  function render(c) {
+    UI.esc;
+    document.getElementById("titre").textContent = c.title;
+    document.title = c.title + " — PIGHACK";
+    document.getElementById("chargement").remove();
+    document.getElementById("contenu").hidden = false;
+
+    // Méta : catégorie, points, difficulté, résolutions, premier sang.
+    var meta = document.getElementById("meta");
+    meta.appendChild(UI.el("span", { class: "chip", text: c.category_name || "—" }));
+    meta.appendChild(UI.el("span", { class: "chip", text: c.points + " pts" }));
+    meta.appendChild(UI.el("span", {
+      class: "chip chip-diff-" + c.difficulty,
+      text: UI.DIFF_LABEL[c.difficulty] || c.difficulty
+    }));
+    if (c.author_name) meta.appendChild(UI.el("span", { class: "chip", text: "par " + c.author_name }));
+    if (c.first_blood) meta.appendChild(UI.el("span", { class: "chip chip-blood", text: "1er sang : " + c.first_blood }));
+
+    document.getElementById("enonce").innerHTML = UI.markdown(c.description);
+    document.getElementById("format-exemple").textContent = c.flag_format || "PGH{...}";
+
+    // Fichiers
+    if (c.files && c.files.length) {
+      document.getElementById("zone-fichiers").hidden = false;
+      var box = document.getElementById("fichiers");
+      c.files.forEach(function (f) {
+        box.appendChild(UI.el("div", { class: "spread" }, [
+          UI.el("span", { class: "mono small", text: f.original_name }),
+          UI.el("span", { class: "small muted", text: Math.round(f.size / 1024) + " Ko" })
+        ]));
+      });
+    }
+
+    renderHints(c);
+    renderStats(c);
+
+    if (c.solved) {
+      document.getElementById("zone-soumission").hidden = true;
+    } else {
+      document.getElementById("tentatives").textContent =
+        c.attempts_used ? c.attempts_used + " tentative(s) déjà faite(s)" : "";
+    }
+  }
+
+  function renderHints(c) {
+    var box = document.getElementById("indices");
+    UI.clear(box);
+
+    if (!c.hints || !c.hints.length) {
+      box.appendChild(UI.el("p", { class: "small muted mb-0", text: "Aucun indice pour ce défi." }));
+      return;
+    }
+
+    c.hints.forEach(function (h) {
+      var bloc = UI.el("div", { class: "card" });
+
+      if (h.revealed) {
+        bloc.appendChild(UI.el("div", { class: "small", style: "color:var(--fg)", text: h.content || "" }));
+        bloc.appendChild(UI.el("div", { class: "small muted mt-1", text: h.cost ? "Coût : " + h.cost + " pts" : "Gratuit" }));
+      } else {
+        bloc.appendChild(UI.el("div", { class: "spread" }, [
+          UI.el("span", { class: "small", text: "Indice " + h.order_index }),
+          UI.el("span", { class: "chip", text: h.cost ? h.cost + " pts" : "Gratuit" })
+        ]));
+        bloc.appendChild(UI.el("button", {
+          class: "btn btn-sm mt-1", style: "width:100%",
+          text: "Débloquer",
+          onclick: function (ev) {
+            var btn = ev.currentTarget;
+            if (!API.isLoggedIn()) { UI.goLogin(); return; }
+            btn.disabled = true; btn.textContent = "Débloquer…";
+            API.revealHint(c.slug, h.id).then(function (r) {
+              renderHints({ hints: c.hints.map(function (x) {
+                return x.id === r.id ? r : x;
+              }) });
+              renderStats({ solved: c.solved, solve_count: c.solve_count });
+              if (r.cost) {
+                var u = API.getStoredUser();
+                if (u) { u.points = Math.max(0, (u.points || 0) - r.cost); API.setSession(API.getToken(), u); }
+              }
+            }).catch(function (error) {
+              btn.disabled = false; btn.textContent = "Débloquer";
+              UI.showAlert(document.getElementById("soumission-err"), error.message);
+            });
+          }
+        }));
+      }
+
+      box.appendChild(bloc);
+    });
+  }
+
+  function renderStats(c) {
+    var box = document.getElementById("stats");
+    UI.clear(box);
+    [
+      ["Points", c.points],
+      ["Résolutions", c.solve_count || 0],
+      ["Indices", c.hint_count || 0],
+      ["Fichiers", c.file_count || 0]
+    ].forEach(function (pair) {
+      box.appendChild(UI.el("div", { class: "spread" }, [
+        UI.el("span", { class: "muted", text: pair[0] }),
+        UI.el("span", { class: "mono", text: String(pair[1]) })
+      ]));
+    });
+  }
+
+  document.getElementById("form-flag").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!API.isLoggedIn()) { UI.goLogin(); return; }
+
+    var input = document.getElementById("flag");
+    var btn = e.currentTarget.querySelector("button");
+    var err = document.getElementById("soumission-err");
+    var ok = document.getElementById("soumission-ok");
+    UI.hideAlert(err); UI.hideAlert(ok);
+
+    btn.disabled = true; btn.textContent = "Validation…";
+
+    API.submitFlag(challenge.slug, input.value).then(function (res) {
+      if (res.correct) {
+        UI.showAlert(ok, res.message + (res.first_blood ? " — premier sang !" : ""));
+        if (res.points_awarded) {
+          var u = API.getStoredUser();
+          if (u) { u.points = (u.points || 0) + res.points_awarded; API.setSession(API.getToken(), u); }
+        }
+        document.getElementById("zone-soumission").hidden = true;
+      } else {
+        UI.showAlert(err, res.message);
+        input.value = "";
+        input.focus();
+      }
+      btn.disabled = false; btn.textContent = "Valider";
+    }).catch(function (error) {
+      UI.showAlert(err, error.message || "Validation impossible.");
+      btn.disabled = false; btn.textContent = "Valider";
+    });
+  });
+});
+</script>
+</body>
+</html>

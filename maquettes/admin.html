@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=5">
 </head>
 <body>
 
@@ -59,7 +59,7 @@
 
     <div class="sidebar-sep"></div>
     <div class="sidebar-title">Communauté</div>
-    <a class="is-soon" href="admin.html" title="À venir">Utilisateurs</a>
+    <a href="#comptes">Utilisateurs</a>
     <a class="is-soon" href="admin.html" title="À venir">Badges &amp; classement</a>
 
     <div class="sidebar-sep"></div>
@@ -154,6 +154,18 @@
     </section>
 
     <div class="split">
+      <!-- Comptes -->
+      <section class="panel" id="comptes">
+        <h2 class="panel-title">Comptes utilisateurs</h2>
+        <div class="table-wrap" style="border:none">
+          <table class="table" id="users-table" style="min-width:0">
+            <thead><tr><th>Pseudonyme</th><th>Adresse e-mail</th><th>Rôle</th><th>Actions</th></tr></thead>
+            <tbody><tr><td colspan="4" class="muted small">Chargement…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="small muted" style="margin:12px 0 0">Le mot de passe est réinitialisé directement, sans e-mail.</p>
+      </section>
+
       <!-- Journal d'audit -->
       <section class="panel">
         <h2 class="panel-title">Journal d'audit <a class="btn btn-ghost btn-sm" href="admin.html">Tout afficher</a></h2>
@@ -161,16 +173,11 @@
           <table class="table" style="min-width:0">
             <thead><tr><th>Date</th><th>Administrateur</th><th>Action</th></tr></thead>
             <tbody>
-              <tr><td class="small">16/10 · 09:12</td><td class="strong">admin@pighack</td><td>Publication du défi « La trace qui raconte tout »</td></tr>
-              <tr><td class="small">15/10 · 17:40</td><td class="strong">admin@pighack</td><td>Création du compte administrateur n°2 (action explicite)</td></tr>
-              <tr><td class="small">15/10 · 11:02</td><td class="strong">admin@pighack</td><td>Archive du défi « Boîte à lettres » (correction obsolète)</td></tr>
-              <tr><td class="small">14/10 · 03:00</td><td class="strong">Système</td><td>Sauvegarde automatique réussie (base de données)</td></tr>
-              <tr><td class="small">13/10 · 15:26</td><td class="strong">admin@pighack</td><td>Suspension du compte étudiant « xyz » (rappel des règles)</td></tr>
+              <tr><td class="small">17/10 · 00:00</td><td class="strong">Système</td><td>Synchronisation du catalogue avec la base de données</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="small muted" style="margin:12px 0 0">Mots de passe et secrets ne sont jamais
-        journalisés.</p>
+        <p class="small muted" style="margin:12px 0 0">Mots de passe et secrets ne sont jamais journalisés.</p>
       </section>
 
       <!-- Sauvegardes & labos -->
@@ -213,29 +220,171 @@
   </div>
 </footer>
 
-<script src="assets/auth.js"></script>
-<script src="assets/nav.js"></script>
-<script src="assets/challenges.js"></script>
+<script src="assets/api.js?v=5"></script>
+<script src="assets/auth.js?v=5"></script>
+<script src="assets/nav.js?v=5"></script>
+<script src="assets/donnees.js?v=5"></script>
+<script src="assets/challenges.js?v=5"></script>
 <script>
 (function () {
-  var api = window.PigHackChallenges, items = api.load(), tbody = document.querySelector('.table tbody');
-  if (!tbody) return;
-  var levels = {N1:'lv-n1',N2:'lv-n2',N3:'lv-n3',N4:'lv-n4',N5:'lv-n5',N6:'lv-n5'};
-  function esc(s) { return String(s || '').replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
-  function render() {
-    items = api.load();
-    tbody.innerHTML = items.map(function (c) {
-      var state = c.status === 'published' ? ['Publié','st-open'] : c.status === 'archived' ? ['Archivé','st-archived'] : ['Brouillon','st-draft'];
-      var level = (c.level || 'N1').slice(0,2);
-      return '<tr><td class="strong">'+esc(c.title)+'</td><td><span class="chip chip-cat">'+esc(c.category)+'</span></td><td><span class="level '+(levels[level]||'lv-n2')+'">'+esc(level)+'</span></td><td class="num">'+Number(c.points||0)+'</td><td><span class="status '+state[1]+'">'+state[0]+'</span></td><td class="row-actions">'+(c.status==='archived' ? '<button class="btn btn-ghost btn-sm" data-action="restore" data-id="'+esc(c.id)+'">Restaurer</button>' : '<a class="btn btn-ghost btn-sm" href="admin-defi.html?id='+encodeURIComponent(c.id)+'">Modifier</a><button class="btn btn-ghost btn-sm" data-action="preview" data-id="'+esc(c.id)+'">Prévisualiser</button>'+(c.status==='published'?'<button class="btn btn-ghost btn-sm" data-action="archive" data-id="'+esc(c.id)+'">Archiver</button>':''))+'</td></tr>';
-    }).join('');
-    tbody.querySelectorAll('[data-action]').forEach(function (b) { b.addEventListener('click', function () { var c=items.find(function(x){return x.id===b.dataset.id;}); if(!c)return; if(b.dataset.action==='preview'){alert(c.title+'\\n\\n'+c.objective);return;} if(b.dataset.action==='archive' && !confirm('Archiver « '+c.title+' » ?'))return; c.status=b.dataset.action==='archive'?'archived':'published'; api.save(items); render(); }); });
+  "use strict";
+  var API = window.PigHackAPI;
+  /* Masquer le contenu tant que le serveur n'a pas confirmé le rôle admin. */
+  document.documentElement.style.visibility = "hidden";
+  /* PIGHACK_ADMIN_TIMEOUT : ne jamais laisser la page invisible si l’API ne répond pas. */
+  setTimeout(function () { document.documentElement.style.visibility = ""; }, 8000);
+  function show(html) {
+    document.documentElement.style.visibility = "";
+    document.body.innerHTML = html;
   }
-  render();
-  var published=items.filter(function(c){return c.status==='published';}).length, drafts=items.filter(function(c){return c.status==='draft';}).length;
-  document.querySelectorAll('.stat-value')[1].innerHTML=published+' <span class="muted" style="font-size:1rem;font-weight:600">+'+drafts+'</span>';
-  document.querySelectorAll('.sidebar .count').forEach(function(el){el.textContent=drafts+' brouillon'+(drafts>1?'s':'');});
-  document.querySelectorAll('.btn').forEach(function(b){if(b.textContent.indexOf('Créer un parcours')>=0)b.addEventListener('click',function(e){e.preventDefault();alert('La gestion des parcours sera disponible dans une prochaine version.');});});
+  API.request("GET", "/users/me", null, true).then(function (me) {
+    if (me && me.role === "admin") {
+      document.documentElement.style.visibility = "";
+      return;
+    }
+    if (!me) {
+      sessionStorage.setItem("pighack_redirect", window.location.href);
+      window.location.replace("connexion.html");
+      return;
+    }
+    API.clearSession();
+    show('<main style="max-width:620px;margin:14vh auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.5">' +
+      '<h1 style="font-size:22px;margin:0 0 12px">Accès réservé aux administrateurs</h1>' +
+      '<p>Le compte <b>' + (me.username || "") + '</b> est connecté mais n’a pas les droits d’administration.</p>' +
+      '<p>Vous allez être redirigé vers la page de connexion…</p></main>');
+    setTimeout(function () { window.location.replace("connexion.html"); }, 3000);
+  }).catch(function () {
+    document.documentElement.style.visibility = "";
+  });
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var api = window.PigHackChallenges, API = window.PigHackAPI;
+  var tbody = document.querySelector(".panel .table tbody");
+  var LEVELS = { N1: "lv-n1", N2: "lv-n2", N3: "lv-n3", N4: "lv-n4", N5: "lv-n5", N6: "lv-n5" };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  var items = [];
+
+  function renderChallenges() {
+    if (!tbody) return;
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted small">Aucun défi.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = items.map(function (c) {
+      var state = c.status === "published" ? ["Publié", "st-open"] : c.status === "archived" ? ["Archivé", "st-archived"] : ["Brouillon", "st-draft"];
+      var level = (c.level || "N1").slice(0, 2);
+      var actions;
+      if (c.status === "archived") {
+        actions = '<button class="btn btn-ghost btn-sm" data-action="restore" data-id="' + esc(c.id) + '">Restaurer</button>';
+      } else {
+        actions = '<a class="btn btn-ghost btn-sm" href="admin-defi.html?id=' + encodeURIComponent(c.id) + '">Modifier</a>' +
+          (c.status === "published" ? '<button class="btn btn-ghost btn-sm" data-action="archive" data-id="' + esc(c.id) + '">Archiver</button>' : "") +
+          '<button class="btn btn-ghost btn-sm" data-action="delete" data-id="' + esc(c.id) + '">Supprimer</button>';
+      }
+      return "<tr>" +
+        '<td class="strong">' + esc(c.title) + "</td>" +
+        '<td><span class="chip chip-cat">' + esc(c.category) + "</span></td>" +
+        '<td><span class="level ' + (LEVELS[level] || "lv-n2") + '">' + esc(level) + "</span></td>" +
+        '<td class="num">' + Number(c.points || 0) + "</td>" +
+        '<td><span class="status ' + state[1] + '">' + state[0] + "</span></td>" +
+        '<td class="row-actions">' + actions + "</td></tr>";
+    }).join("");
+
+    tbody.querySelectorAll("[data-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.dataset.id, action = btn.dataset.action;
+        var c = items.find(function (x) { return x.id === id; });
+        if (!c) return;
+        if (action === "preview") { alert(c.title + "\n\n" + (c.objective || "")); return; }
+        if (action === "delete") {
+          if (!confirm("Supprimer définitivement « " + c.title + " » ?")) return;
+          api.remove(id).then(loadChallenges).catch(function (e) { alert(e.message); });
+          return;
+        }
+        if (action === "archive") {
+          if (!confirm("Archiver « " + c.title + " » ?")) return;
+          api.setStatus(id, "archived").then(loadChallenges).catch(function (e) { alert(e.message); });
+          return;
+        }
+        if (action === "restore") {
+          api.setStatus(id, "draft").then(loadChallenges).catch(function (e) { alert(e.message); });
+        }
+      });
+    });
+
+    var published = items.filter(function (c) { return c.status === "published"; }).length;
+    var drafts = items.filter(function (c) { return c.status === "draft"; }).length;
+    var statValues = document.querySelectorAll(".stat-value");
+    if (statValues[1]) statValues[1].innerHTML = published + ' <span class="muted" style="font-size:1rem;font-weight:600">+' + drafts + "</span>";
+    document.querySelectorAll(".sidebar .count").forEach(function (el) {
+      el.textContent = drafts + " brouillon" + (drafts > 1 ? "s" : "");
+    });
+  }
+
+  function loadChallenges() {
+    return api.list().then(function (list) {
+      items = list;
+      renderChallenges();
+    }).catch(function (e) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="muted small">Catalogue indisponible : ' + esc(e.message) + "</td></tr>";
+    });
+  }
+
+  /* ---------- gestion des comptes ---------- */
+  var usersTbody = document.querySelector("#users-table tbody");
+  var users = [];
+
+  function renderUsers() {
+    if (!usersTbody) return;
+    if (!users.length) {
+      usersTbody.innerHTML = '<tr><td colspan="4" class="muted small">Aucun compte.</td></tr>';
+      return;
+    }
+    usersTbody.innerHTML = users.map(function (u) {
+      var roleLabel = u.role === "admin" ? "Administrateur" : u.role === "judge" ? "Juge" : "Étudiant";
+      return "<tr>" +
+        "<td>" + esc(u.username) + "</td>" +
+        '<td class="small muted">' + esc(u.email) + "</td>" +
+        '<td><span class="chip chip-cat">' + roleLabel + "</span></td>" +
+        '<td class="row-actions"><button class="btn btn-ghost btn-sm" data-reset="' + u.id + '">Mot de passe</button></td>" +
+        "</tr>";
+    }).join("");
+    usersTbody.querySelectorAll("[data-reset]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var uid = btn.dataset.reset;
+        var u = users.find(function (x) { return String(x.id) === String(uid); });
+        var pwd = prompt("Nouveau mot de passe pour « " + (u ? u.username : uid) + " » (min. 6 caractères) :");
+        if (!pwd || pwd.length < 6) { if (pwd !== null) alert("Mot de passe trop court."); return; }
+        API.request("PUT", "/users/" + uid + "/password", { new_password: pwd })
+          .then(function () { alert("Mot de passe mis à jour."); })
+          .catch(function (e) { alert(e.message); });
+      });
+    });
+  }
+
+  function loadUsers() {
+    if (!API.isLoggedIn()) return;
+    API.request("GET", "/users/").then(function (list) {
+      users = list;
+      renderUsers();
+      var stat0 = document.querySelector(".stat-value");
+      if (stat0) stat0.textContent = users.filter(function (u) { return u.role !== "admin"; }).length;
+    }).catch(function () {
+      if (usersTbody) usersTbody.innerHTML = '<tr><td colspan="4" class="muted small">Comptes indisponibles (droits admin requis).</td></tr>';
+    });
+  }
+
+  loadChallenges();
+  loadUsers();
 })();
 </script>
 </body>

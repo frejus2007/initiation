@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=5">
 <style>
   .podium {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-bottom: 52px;
@@ -86,9 +86,9 @@
     <div class="topbar-right">
       <a class="points-pill" href="tableau-de-bord.html" title="Voir mon espace">
         <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-        1 240 pts
+        0 pts
       </a>
-      <a class="btn btn-outline btn-sm" href="profil.html">N0va_7</a>
+      <a class="btn btn-outline btn-sm" href="profil.html" data-user-name>Profil</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-principale" aria-label="Ouvrir le menu">
         <span></span><span></span><span></span>
       </button>
@@ -118,9 +118,9 @@
           <svg class="ico ico-md podium-silver" viewBox="0 0 24 24"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>
         </div>
         <div class="podium-rank">2ᵉ place</div>
-        <div class="podium-name">amina_cTF</div>
-        <div class="podium-points">1 950 pts</div>
-        <div class="small muted" style="margin-top:4px">18 défis résolus</div>
+        <div class="podium-name">—</div>
+        <div class="podium-points">0 pts</div>
+        <div class="small muted" style="margin-top:4px">En attente</div>
       </div>
 
       <div class="podium-card first stagger-1">
@@ -128,9 +128,9 @@
           <svg class="ico ico-md podium-gold" viewBox="0 0 24 24"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14v2H5v-2z"></path></svg>
         </div>
         <div class="podium-rank podium-gold">1ʳᵉ place</div>
-        <div class="podium-name">Sadiq_BJ</div>
-        <div class="podium-points" style="font-size:1.5rem">2 180 pts</div>
-        <div class="small muted" style="margin-top:4px">24 défis résolus</div>
+        <div class="podium-name">—</div>
+        <div class="podium-points" style="font-size:1.5rem">0 pts</div>
+        <div class="small muted" style="margin-top:4px">En attente</div>
       </div>
 
       <div class="podium-card stagger-3">
@@ -138,9 +138,9 @@
           <svg class="ico ico-md podium-bronze" viewBox="0 0 24 24"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>
         </div>
         <div class="podium-rank">3ᵉ place</div>
-        <div class="podium-name">Koami.Root</div>
-        <div class="podium-points">1 720 pts</div>
-        <div class="small muted" style="margin-top:4px">16 défis résolus</div>
+        <div class="podium-name">—</div>
+        <div class="podium-points">0 pts</div>
+        <div class="small muted" style="margin-top:4px">En attente</div>
       </div>
     </div>
 
@@ -155,51 +155,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td class="strong">1</td>
-                <td class="strong">Sadiq_BJ</td>
-                <td class="num muted">24</td>
-                <td class="num strong">2 180</td>
-              </tr>
-              <tr>
-                <td class="strong">2</td>
-                <td class="strong">amina_cTF</td>
-                <td class="num muted">18</td>
-                <td class="num strong">1 950</td>
-              </tr>
-              <tr>
-                <td class="strong">3</td>
-                <td class="strong">Koami.Root</td>
-                <td class="num muted">16</td>
-                <td class="num strong">1 720</td>
-              </tr>
-              <tr>
-                <td class="muted">4</td>
-                <td>koffi_sec</td>
-                <td class="num muted">15</td>
-                <td class="num">1 590</td>
-              </tr>
-              <tr>
-                <td class="muted">5</td>
-                <td>leila_mono</td>
-                <td class="num muted">14</td>
-                <td class="num">1 480</td>
-              </tr>
-              <tr>
-                <td class="muted">…</td>
-                <td class="muted small">8 participants</td>
-                <td class="num muted">—</td>
-                <td class="num muted">—</td>
-              </tr>
-              <tr class="lb-current-user">
-                <td class="strong" style="color:var(--brand)">14</td>
-                <td class="strong">
-                  N0va_7
-                  <span class="badge" style="margin-left:8px;background:var(--brand-soft);color:var(--brand)">Vous</span>
-                </td>
-                <td class="num strong">12</td>
-                <td class="num strong" style="color:var(--brand)">1 240</td>
-              </tr>
+              <tr><td colspan="4" class="muted small">Chargement du classement…</td></tr>
             </tbody>
       </table>
     </div>
@@ -219,7 +175,9 @@
   </div>
 </footer>
 
-<script src="assets/auth.js"></script>
-<script src="assets/nav.js"></script>
+<script src="assets/api.js?v=5"></script>
+<script src="assets/auth.js?v=5"></script>
+<script src="assets/nav.js?v=5"></script>
+<script src="assets/classement.js?v=5"></script>
 </body>
 </html>

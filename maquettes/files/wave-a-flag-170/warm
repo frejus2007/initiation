@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Petit programme fourni pour l'exercice.
+case "$1" in
+  -h|--help)
+    echo "Bienvenue ! Utilisez ce programme pour retrouver le flag."
+    echo "Indice : le drapeau se cache dans l'aide du programme."
+    echo "PGH{aide_du_programme}"
+    ;;
+  *)
+    echo "Usage : ./warm -h"
+    ;;
+esac

@@ -292,7 +292,7 @@ class ChallengeIn(BaseModel):
     points: int | None = Field(default=None, ge=0, le=100000)
     flag: str = Field(min_length=1, max_length=255)
     flag_format: str = Field(default="PGH{...}", max_length=100)
-    target_type: str = Field(default="file", pattern="^(file|url)$")
+    target_type: str = Field(default="file", pattern="^(file|url|simulator)$")
     target_url: str = Field(default="", max_length=500)
     author_name: str = Field(default="", max_length=80)
     status: str = Field(default="active", pattern="^(active|hidden)$")
@@ -302,7 +302,7 @@ class ChallengeIn(BaseModel):
 
 
 class ChallengeUpdate(BaseModel):
-    target_type: str | None = Field(default=None, pattern="^(file|url)$")
+    target_type: str | None = Field(default=None, pattern="^(file|url|simulator)$")
     target_url: str | None = Field(default=None, max_length=500)
     title: str | None = Field(default=None, min_length=2, max_length=150)
     description: str | None = None

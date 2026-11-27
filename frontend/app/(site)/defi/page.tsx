@@ -164,6 +164,19 @@ function Target({ c }: { c: ChallengeDetail }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
+  if (c.target_type === "simulator") {
+    const target = c.target_url || "pighack://mission/operation-sillage";
+    return (
+      <section className={CARD}>
+        <h2 className={SECTION_TITLE}><IconExternal size={15} /> Station PIGHACK requise</h2>
+        <p className="mb-4 text-sm leading-relaxed text-zinc-400">Ce dossier est lié à une scène de la station PIGHACK : téléphone, appels, galerie ou terminal isolé.</p>
+        <a href={target} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent-hover">
+          Ouvrir dans le simulateur PIGHACK <IconExternal size={15} />
+        </a>
+        <p className="mt-3 font-mono text-xs text-zinc-600">{target}</p>
+      </section>
+    );
+  }
   if (c.target_type === "url" && c.target_url) {
     return (
       <section className={CARD}>

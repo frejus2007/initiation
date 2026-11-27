@@ -65,7 +65,7 @@ export interface ChallengeDetail extends ChallengeListItem {
   description: string;
   course: string;
   flag_format: string;
-  target_type: "file" | "url";
+  target_type: "file" | "url" | "simulator";
   target_url: string;
   hints: Hint[];
   files: ChallengeFile[];
@@ -191,7 +191,7 @@ export interface ChallengeAdmin {
   points: number;
   flag: string;
   flag_format: string;
-  target_type: "file" | "url";
+  target_type: "file" | "url" | "simulator";
   target_url: string;
   author_name: string;
   status: "active" | "hidden";
@@ -212,7 +212,7 @@ export interface ChallengeInput {
   points: number;
   flag: string;
   flag_format: string;
-  target_type: "file" | "url";
+  target_type: "file" | "url" | "simulator";
   target_url: string;
   author_name: string;
   status: "active" | "hidden";

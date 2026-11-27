@@ -92,6 +92,7 @@ function Editor({ categories, initial, onSaved }: {
     if (form.title.trim().length < 2) return "Le titre doit contenir au moins 2 caractères.";
     if (!form.flag.trim()) return "Le flag est obligatoire.";
     if (form.target_type === "url" && !/^https?:\/\//.test(form.target_url.trim())) return "Indiquez une adresse de cible valide (http:// ou https://).";
+    if (form.target_type === "simulator" && !/^pighack:\/\//.test(form.target_url.trim())) return "Indiquez un lien simulateur pighack://mission/... valide.";
     if (form.hints.some((h) => !h.content.trim())) return "Un indice est vide : complétez-le ou retirez-le.";
     return null;
   };
@@ -103,7 +104,7 @@ function Editor({ categories, initial, onSaved }: {
       title: form.title.trim(), description: form.description, course: form.course, category_id: form.category_id,
       difficulty: form.difficulty, points: form.points, flag: form.flag.trim(),
       flag_format: form.flag_format.trim() || "PGH{...}", target_type: form.target_type,
-      target_url: form.target_type === "url" ? form.target_url.trim() : "",
+      target_url: ["url", "simulator"].includes(form.target_type) ? form.target_url.trim() : "",
       author_name: form.author_name.trim(), status: form.status, max_attempts: form.max_attempts,
     };
     const hints = form.hints.map((h, i) => ({ content: h.content.trim(), cost: h.cost, order_index: i + 1 }));
@@ -243,7 +244,7 @@ function Editor({ categories, initial, onSaved }: {
           <CardHeader title="Cible" description="Ce que le joueur doit attaquer ou analyser." />
           <div className="flex flex-col gap-4 p-5">
             <div className="inline-flex self-start rounded-lg border border-line bg-bg p-1" role="radiogroup" aria-label="Type de cible">
-              {([["file", "Fichiers à télécharger"], ["url", "Adresse à visiter"]] as const).map(([v, label]) => (
+              {([["file", "Fichiers à télécharger"], ["url", "Adresse à visiter"], ["simulator", "Scène simulateur"]] as const).map(([v, label]) => (
                 <button
                   key={v} type="button" role="radio" aria-checked={form.target_type === v}
                   onClick={() => set("target_type", v)}
@@ -253,9 +254,9 @@ function Editor({ categories, initial, onSaved }: {
                 </button>
               ))}
             </div>
-            {form.target_type === "url" ? (
+            {["url", "simulator"].includes(form.target_type) ? (
               <Field label="Adresse de la cible" htmlFor="f-url">
-                <Input id="f-url" type="url" value={form.target_url} onChange={(e) => set("target_url", e.target.value)} className="font-mono" placeholder="https://cible.exemple.bj/" />
+                <Input id="f-url" type="url" value={form.target_url} onChange={(e) => set("target_url", e.target.value)} className="font-mono" placeholder={form.target_type === "simulator" ? "pighack://mission/operation-sillage?step=archive-kora" : "https://cible.exemple.bj/"} />
               </Field>
             ) : (
               <Files challenge={initial} queued={queued} setQueued={setQueued} onChange={onSaved} />

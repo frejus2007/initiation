@@ -122,9 +122,8 @@ class Challenge(Base):
     flag_format: Mapped[str] = mapped_column(
         String(100), default="PGH{...}", server_default="PGH{...}"
     )
-    # Type de cible : `file` (artefact à télécharger) ou `url` (adresse à
-    # visiter). Beaucoup d'épreuves web sont des pages ou des services en
-    # ligne : il faut alors un lien, pas un dépôt de fichier.
+    # Type de cible : `file` (artefact), `url` (service en ligne) ou
+    # `simulator` (scène du client PIGHACK via un lien pighack://).
     target_type: Mapped[str] = mapped_column(
         String(10), default="file", server_default="file"
     )
@@ -289,6 +288,91 @@ class Notification(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="notifications")
+
+
+# ---------------------------------------------------------------------------
+# Campagne immersive / téléphone de jeu
+# ---------------------------------------------------------------------------
+
+class PlayerPhone(Base):
+    """Identité du téléphone simulé attribuée une fois à chaque joueur.
+
+    Ce n'est pas un numéro téléphonique réel : il n'est utilisé que par le
+    simulateur PIGHACK et ne déclenche jamais de SMS/appel vers l'extérieur.
+    """
+
+    __tablename__ = "player_phones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    phone_number: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    device_name: Mapped[str] = mapped_column(
+        String(80), default="RELAY One · PIGHACK Edition", server_default="RELAY One · PIGHACK Edition"
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PlayerGameState(Base):
+    """État narratif individuel, distinct du score et des flags CTF.
+
+    Le client peut seulement signaler qu'il a rejoint la station Wi-Fi : cette
+    information ouvre une scène, mais n'accorde aucun point et ne valide aucun
+    challenge. Les étapes CTF sont toujours déduites des `Submission.correct`.
+    """
+
+    __tablename__ = "player_game_states"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    wifi_connected_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class PhoneOtpIssue(Base):
+    """OTP fictif de campagne, haché, court et à usage unique.
+
+    Ces codes n'ont aucune fonction d'authentification du portail. Ils servent
+    uniquement aux mécanismes de mission (appels et dossiers simulés).
+    """
+
+    __tablename__ = "phone_otp_issues"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    purpose: Mapped[str] = mapped_column(String(80), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PlayerPhoneEvent(Base):
+    """Trace les interactions narratives visibles par le joueur/admin."""
+
+    __tablename__ = "player_phone_events"
+    __table_args__ = (
+        UniqueConstraint("user_id", "event_key", name="uq_player_phone_event"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    event_key: Mapped[str] = mapped_column(String(140))
+    event_type: Mapped[str] = mapped_column(String(30), default="opened")
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 # ---------------------------------------------------------------------------

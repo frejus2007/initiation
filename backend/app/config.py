@@ -48,6 +48,9 @@ class Settings:
         self.access_token_expire_minutes: int = _int(
             "ACCESS_TOKEN_EXPIRE_MINUTES", 60 * 24 * 7
         )
+        # Secret indépendant des JWT de portail : il est partagé seulement avec
+        # le gateway terminal et n'est jamais livré au client.
+        self.terminal_ticket_secret: str = os.environ.get("TERMINAL_TICKET_SECRET", "")
 
         # --- Stockage des fichiers de challenges ---
         self.files_dir: Path = Path(

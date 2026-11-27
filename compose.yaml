@@ -25,6 +25,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://pighack:pighack@db:5432/pighack
       SECRET_KEY: ${SECRET_KEY:-pighack-dev-secret-change-me}
+      TERMINAL_TICKET_SECRET: ${TERMINAL_TICKET_SECRET:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       FILES_DIR: /srv/files
       SEED_ON_START: "true"

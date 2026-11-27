@@ -19,6 +19,7 @@ from app.admin.router import router as admin_router
 from app.settings_router import router as settings_router
 from app.notifications_router import router as notifications_router
 from app.tickets_router import router as tickets_router
+from app.terminal_router import router as terminal_router
 
 
 # ---------------------------------------------------------------------------
@@ -62,6 +63,7 @@ app.include_router(admin_router, prefix="/api", tags=["admin"])
 app.include_router(settings_router, prefix="/api", tags=["settings"])
 app.include_router(notifications_router, prefix="/api", tags=["notifications"])
 app.include_router(tickets_router, prefix="/api", tags=["tickets"])
+app.include_router(terminal_router, prefix="/api", tags=["terminal"])
 
 
 # ---------------------------------------------------------------------------

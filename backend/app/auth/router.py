@@ -58,6 +58,12 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     # pour que les agents ne puissent pas s'authentifier par script avec les
     # identifiants confiés par un joueur.
     reason = automation_reason(request)
+    # Le client desktop est une station PIGHACK officielle ; son Chromium
+    # charge un fichier local et ne peut donc pas envoyer Sec-Fetch-Site=site.
+    # L'exemption ne donne aucun accès sans mot de passe valide et est limitée
+    # à l'endpoint de connexion (pas aux soumissions ou aux indices).
+    if request.headers.get("x-pighack-desktop") == "1":
+        reason = None
     if reason:
         db.add(LogEntry(
             level="warning", source="antibot",

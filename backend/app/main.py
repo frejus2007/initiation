@@ -18,6 +18,7 @@ from app.submissions.router import router as submissions_router
 from app.admin.router import router as admin_router
 from app.settings_router import router as settings_router
 from app.notifications_router import router as notifications_router
+from app.tickets_router import router as tickets_router
 
 
 # ---------------------------------------------------------------------------
@@ -60,6 +61,7 @@ app.include_router(submissions_router, prefix="/api", tags=["submissions"])
 app.include_router(admin_router, prefix="/api", tags=["admin"])
 app.include_router(settings_router, prefix="/api", tags=["settings"])
 app.include_router(notifications_router, prefix="/api", tags=["notifications"])
+app.include_router(tickets_router, prefix="/api", tags=["tickets"])
 
 
 # ---------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 """Dépendances FastAPI partagées : utilisateur courant et contrôle d'accès."""
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models import ROLE_ADMIN, STATUS_ACTIVE, STATUS_BANNED, User
 from app.security import decode_access_token
@@ -66,10 +67,22 @@ def get_current_user(
     return user
 
 
-def get_current_admin(user: User = Depends(get_current_user)) -> User:
+def get_current_admin(
+    request: Request, user: User = Depends(get_current_user)
+) -> User:
     if user.role != ROLE_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès réservé aux administrateurs.",
+        )
+    # Portail obligatoire : l'en-tête secret n'est injecté QUE par le proxy sur
+    # l'hôte admin dédié. Absent (ex. requête venue du site joueurs) → refus,
+    # même avec un jeton admin volé. Garde désactivée si le secret n'est pas posé.
+    if settings.admin_portal_secret and (
+        request.headers.get("x-admin-portal", "") != settings.admin_portal_secret
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès administrateur uniquement via le portail dédié.",
         )
     return user

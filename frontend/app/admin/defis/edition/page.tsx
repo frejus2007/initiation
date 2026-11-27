@@ -23,7 +23,7 @@ interface FormState extends ChallengeInput {
 
 function emptyForm(categories: Category[]): FormState {
   return {
-    title: "", description: "", category_id: categories[0]?.id ?? 0, difficulty: "easy", points: 100,
+    title: "", description: "", course: "", category_id: categories[0]?.id ?? 0, difficulty: "easy", points: 100,
     flag: "", flag_format: "PGH{...}", target_type: "file", target_url: "", author_name: "",
     status: "hidden", max_attempts: null, hints: [],
   };
@@ -31,7 +31,7 @@ function emptyForm(categories: Category[]): FormState {
 
 function fromChallenge(c: ChallengeAdmin): FormState {
   return {
-    title: c.title, description: c.description, category_id: c.category_id, difficulty: c.difficulty,
+    title: c.title, description: c.description, course: c.course, category_id: c.category_id, difficulty: c.difficulty,
     points: c.points, flag: c.flag, flag_format: c.flag_format || "PGH{...}", target_type: c.target_type,
     target_url: c.target_url, author_name: c.author_name, status: c.status, max_attempts: c.max_attempts,
     hints: c.hints.slice().sort((a, b) => a.order_index - b.order_index)
@@ -100,7 +100,7 @@ function Editor({ categories, initial, onSaved }: {
     setBusy(true);
     setError(null);
     const payload: ChallengeInput = {
-      title: form.title.trim(), description: form.description, category_id: form.category_id,
+      title: form.title.trim(), description: form.description, course: form.course, category_id: form.category_id,
       difficulty: form.difficulty, points: form.points, flag: form.flag.trim(),
       flag_format: form.flag_format.trim() || "PGH{...}", target_type: form.target_type,
       target_url: form.target_type === "url" ? form.target_url.trim() : "",
@@ -217,6 +217,13 @@ function Editor({ categories, initial, onSaved }: {
             ) : (
               <Textarea rows={9} value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="Contexte, consigne, éléments fournis…" aria-label="Énoncé" />
             )}
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Cours rapide" description="Mini-cours affiché aux joueurs (Markdown). Concept, méthode, outils, démarche." />
+          <div className="p-5">
+            <Textarea rows={10} value={form.course} onChange={(e) => set("course", e.target.value)} placeholder="## Idée&#10;...&#10;## Méthode&#10;..." aria-label="Cours rapide" />
           </div>
         </Card>
 

@@ -8,7 +8,7 @@ import { Alert, ButtonLink, Card, CardHeader, PageHeader, Skeleton, Stat, Switch
 import { IconPlus } from "@/components/icons";
 
 const TOGGLES: { key: keyof Pick<Settings, "challenges_open" | "registrations_open" | "scoreboard_public">; label: string; description: string }[] = [
-  { key: "challenges_open", label: "Soumissions ouvertes", description: "Les joueurs peuvent soumettre des flags. Désactivé : un bandeau l'indique sur la grille." },
+  { key: "challenges_open", label: "Accès aux challenges", description: "Désactivé : les joueurs ne voient plus les challenges (écran de simulation de téléchargement). L'API bloque aussi les accès directs." },
   { key: "registrations_open", label: "Inscriptions ouvertes", description: "Le formulaire de création de compte est accessible." },
   { key: "scoreboard_public", label: "Classement public", description: "Désactivé : le classement est masqué aux joueurs (gel de fin d'épreuve)." },
 ];

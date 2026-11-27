@@ -7,10 +7,12 @@ import { api } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
 import { cx, DIFFICULTY_LABEL } from "@/lib/format";
 import { useAsync, useDocumentTitle } from "@/lib/hooks";
+import { useTilt } from "@/lib/useTilt";
 import type { Category, ChallengeListItem } from "@/lib/types";
 import { Alert, Skeleton } from "@/components/ui";
 import { CategoryBadgeIcon, CategoryIcon, DifficultyBar, SolvedStamp } from "@/components/CategoryIcon";
 import { IconDroplet } from "@/components/icons";
+import { LockedScreen } from "@/components/LockedScreen";
 
 export default function DefisPage() {
   return <Suspense fallback={<GridSkeleton />}><Guarded /></Suspense>;
@@ -60,7 +62,11 @@ function Defis() {
 
   const setCat = (slug: string | null) => router.replace(slug ? `/defis/?cat=${encodeURIComponent(slug)}` : "/defis/", { scroll: false });
 
-  if (challenges.loading && !challenges.data) return <GridSkeleton />;
+  const locked = settings.data && !settings.data.challenges_open;
+
+  if (challenges.loading && !challenges.data && !locked) return <GridSkeleton />;
+
+  if (locked) return <LockedScreen />;
 
   return (
     <div className="space-y-8">
@@ -86,9 +92,6 @@ function Defis() {
         ) : null}
       </header>
 
-      {settings.data && !settings.data.challenges_open ? (
-        <Alert tone="warn">Les soumissions de flags sont temporairement fermées par les organisateurs.</Alert>
-      ) : null}
       {challenges.error ? <Alert tone="danger">{challenges.error}</Alert> : null}
 
       {all.length === 0 && !challenges.error ? (
@@ -157,30 +160,37 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 function ChallengeCard({ c }: { c: ChallengeListItem }) {
+  const tilt = useTilt<HTMLAnchorElement>(9);
   return (
-    <Link
-      href={`/defi/?slug=${encodeURIComponent(c.slug)}`}
-      className={cx(
-        "card-hover group relative flex min-h-[150px] flex-col rounded-xl border p-4 backdrop-blur-sm",
-        c.solved ? "border-red-500/40 bg-red-500/5" : "border-zinc-800/80 bg-zinc-950/60",
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="font-mono text-3xl font-bold text-red-400">{c.points}</span>
-        {c.solved ? <SolvedStamp className="mt-1" /> : null}
-      </div>
-      <h3 className="mt-2 line-clamp-2 font-sans text-[15px] font-semibold leading-snug text-zinc-100">{c.title}</h3>
-      <div className="mt-auto pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <DifficultyBar difficulty={c.difficulty} />
-          <span className="flex items-center gap-1.5 text-xs text-zinc-500">
-            {c.first_blood ? <span className="text-red-400" title={`Premier sang : ${c.first_blood}`}><IconDroplet size={13} /></span> : null}
-            <span title="Résolutions">{c.solve_count} ✓</span>
-          </span>
+    <div className="tilt3d">
+      <Link
+        ref={tilt.ref}
+        onPointerMove={tilt.onPointerMove}
+        onPointerLeave={tilt.onPointerLeave}
+        href={`/defi/?slug=${encodeURIComponent(c.slug)}`}
+        className={cx(
+          "tilt3d-card group relative flex min-h-[150px] flex-col overflow-hidden rounded-xl border p-4 backdrop-blur-sm",
+          c.solved ? "border-red-500/40 bg-red-500/5" : "border-zinc-800/80 bg-zinc-950/60",
+        )}
+      >
+        <span className="tilt3d-glow" aria-hidden />
+        <div className="relative flex items-start justify-between gap-2">
+          <span className="tilt3d-pop font-mono text-3xl font-bold text-red-400">{c.points}</span>
+          {c.solved ? <SolvedStamp className="mt-1" /> : null}
         </div>
-        <p className="mt-1.5 text-[11px] uppercase tracking-wider text-zinc-500">{DIFFICULTY_LABEL[c.difficulty] ?? c.difficulty}</p>
-      </div>
-    </Link>
+        <h3 className="relative mt-2 line-clamp-2 font-sans text-[15px] font-semibold leading-snug text-zinc-100">{c.title}</h3>
+        <div className="relative mt-auto pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <DifficultyBar difficulty={c.difficulty} />
+            <span className="flex items-center gap-1.5 text-xs text-zinc-500">
+              {c.first_blood ? <span className="text-red-400" title={`Premier sang : ${c.first_blood}`}><IconDroplet size={13} /></span> : null}
+              <span title="Résolutions">{c.solve_count} ✓</span>
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] uppercase tracking-wider text-zinc-500">{DIFFICULTY_LABEL[c.difficulty] ?? c.difficulty}</p>
+        </div>
+      </Link>
+    </div>
   );
 }
 

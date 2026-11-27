@@ -20,6 +20,7 @@ from app.models import (
     Challenge,
     Hint,
     ROLE_USER,
+    STATUS_ACTIVE,
     Submission,
     User,
     UserHint,
@@ -172,7 +173,7 @@ def scoreboard_evolution(limit: int = 10, db: Session = Depends(get_db)):
     limit = max(1, min(limit, 20))
     top = (
         db.query(User)
-        .filter(User.role == ROLE_USER, User.points > 0)
+        .filter(User.role == ROLE_USER, User.status == STATUS_ACTIVE, User.points > 0)
         .order_by(User.points.desc(), User.username.asc())
         .limit(limit)
         .all()
@@ -221,15 +222,19 @@ def scoreboard(db: Session = Depends(get_db)):
             func.count(func.distinct(Submission.challenge_id)).label("solved"),
             func.max(Submission.submitted_at).label("last_solve"),
         )
-        .outerjoin(
+                .outerjoin(
             Submission,
             (Submission.user_id == User.id) & (Submission.correct.is_(True)),
         )
-        .filter(User.role == ROLE_USER)
+        # Un joueur banni sort du classement, du compteur et de la courbe.
+        .filter(User.role == ROLE_USER, User.status == STATUS_ACTIVE)
         .group_by(User.id)
         .order_by(
+            # À points égaux, départage par ORDRE DE SOUMISSION : le joueur qui a
+            # atteint ce score en premier (dernière résolution la plus ancienne)
+            # passe devant. Les joueurs sans résolution (NULL) restent en bas.
             User.points.desc(),
-            func.count(func.distinct(Submission.challenge_id)).desc(),
+            func.max(Submission.submitted_at).asc().nulls_last(),
             User.username.asc(),
         )
         .all()
@@ -257,7 +262,7 @@ def scoreboard(db: Session = Depends(get_db)):
 
     return ScoreboardOut(
         entries=entries,
-        total_players=db.query(User).filter(User.role == ROLE_USER).count(),
+        total_players=db.query(User).filter(User.role == ROLE_USER, User.status == STATUS_ACTIVE).count(),
         total_challenges=total_challenges,
         total_solves=total_solves,
     )

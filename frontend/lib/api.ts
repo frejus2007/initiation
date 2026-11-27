@@ -5,10 +5,11 @@
    Le jeton fait autorité ; le profil stocké ne sert qu'à l'affichage et
    n'est jamais utilisé pour décider d'une autorisation.
    ========================================================================== */
+import { solvePow } from "./pow";
 import type {
-  AdminStats, Category, CategoryInput, ChallengeAdmin, ChallengeDetail,
+  AdminOption, AdminStats, Ticket, TicketDetail, TicketFilter, TicketMessage, Category, CategoryInput, ChallengeAdmin, ChallengeDetail,
   ChallengeFile, ChallengeInput, ChallengeListItem, Hint, HintInput, LogEntry,
-  Message, PlayerStats, Role, Scoreboard, ScoreEvolutionSeries, Settings, SubmitResult, Submission,
+  AppNotification, Message, PlayerStats, Role, Scoreboard, ScoreEvolutionSeries, SentNotification, Settings, Suspect, SubmitResult, Submission,
   TokenOut, User, UserStatus,
 } from "./types";
 
@@ -64,6 +65,8 @@ export class ApiError extends Error {
 interface RequestOptions {
   /** N'envoie pas le jeton et ne touche pas à la session en cas d'erreur. */
   anonymous?: boolean;
+  /** En-têtes supplémentaires (ex. preuve de travail). */
+  headers?: Record<string, string>;
 }
 
 /** Extrait un message lisible des erreurs FastAPI / Pydantic. */
@@ -79,7 +82,34 @@ function extractMessage(payload: unknown): string | null {
       .filter(Boolean)
       .join(" — ");
   }
+  if (typeof detail === "object" && detail !== null) {
+    const d = detail as { message?: unknown };
+    if (typeof d.message === "string") return d.message;
+  }
   return null;
+}
+
+/**
+ * Signale un navigateur piloté par un agent (webdriver) ou un outil headless.
+ * Sert d'indice anti-triche : le backend refuse connexion et soumission quand
+ * ce drapeau est présent. Imparfait (un agent peut le retirer), mais il attrape
+ * les automatisations naïves — Selenium, Puppeteer, Playwright, Chromium headless.
+ */
+let _autoFlag: string | null = null;
+function automationFlag(): string | null {
+  if (_autoFlag !== null) return _autoFlag || null;
+  _autoFlag = "";
+  try {
+    const w = window as unknown as Record<string, unknown>;
+    const nav = navigator as Navigator & { webdriver?: boolean };
+    const hit =
+      nav.webdriver === true ||
+      !!w.__playwright || !!w.__puppeteer || !!w._phantom || !!w.callPhantom || !!w.__nightmare ||
+      /headlesschrome|phantomjs|slimerjs|nightmare/i.test(navigator.userAgent) ||
+      Object.keys(document).some((k) => k.startsWith("$cdc_") || k.startsWith("$chrome_asyncScriptInfo"));
+    _autoFlag = hit ? "1" : "";
+  } catch { _autoFlag = ""; }
+  return _autoFlag || null;
 }
 
 export async function request<T>(
@@ -89,6 +119,9 @@ export async function request<T>(
   opts: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
+  const auto = automationFlag();
+  if (auto) headers["X-PH-Auto"] = auto;
+  if (opts.headers) Object.assign(headers, opts.headers);
   const hasBody = body !== undefined && body !== null && method !== "GET";
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   if (hasBody && !isForm) headers["Content-Type"] = "application/json";
@@ -180,10 +213,23 @@ export const api = {
   challenges: () => request<ChallengeListItem[]>("GET", "/challenges"),
   categories: () => request<Category[]>("GET", "/challenges/categories", null, { anonymous: true }),
   challenge: (slug: string) => request<ChallengeDetail>("GET", `/challenges/${enc(slug)}`),
-  submitFlag: (slug: string, flag: string) =>
-    request<SubmitResult>("POST", `/challenges/${enc(slug)}/submit`, { flag }),
-  revealHint: (slug: string, hintId: number) =>
-    request<Hint>("POST", `/challenges/${enc(slug)}/hints/${hintId}/reveal`, {}),
+  submitFlag: async (slug: string, flag: string) => {
+    // Preuve de travail exigée par le serveur avant toute soumission.
+    const pow = await request<{ challenge: string; bits: number }>("GET", `/challenges/pow`);
+    const nonce = solvePow(pow.challenge, pow.bits);
+    return request<SubmitResult>("POST", `/challenges/${enc(slug)}/submit`, { flag }, {
+      headers: { "X-Pow": pow.challenge, "X-Pow-Nonce": nonce },
+    });
+  },
+  revealHint: async (slug: string, hintId: number) => {
+    // Même anti-automatisation que la soumission de flag : on résout une preuve
+    // de travail fraîche (à usage unique) avant d'acheter l'indice.
+    const pow = await request<{ challenge: string; bits: number }>("GET", `/challenges/pow`);
+    const nonce = solvePow(pow.challenge, pow.bits);
+    return request<Hint>("POST", `/challenges/${enc(slug)}/hints/${hintId}/reveal`, {}, {
+      headers: { "X-Pow": pow.challenge, "X-Pow-Nonce": nonce },
+    });
+  },
   downloadChallengeFile: (slug: string, file: ChallengeFile) =>
     downloadFile(`/challenges/${enc(slug)}/files/${file.id}`, file.original_name),
 
@@ -193,6 +239,41 @@ export const api = {
   scoreEvolution: (limit = 10) =>
     request<ScoreEvolutionSeries[]>("GET", `/users/scoreboard/evolution?limit=${limit}`, null, { anonymous: true }),
   settings: () => request<Settings>("GET", "/settings", null, { anonymous: true }),
+
+  /* Notifications (joueur) */
+  notifications: (limit = 15) => request<AppNotification[]>("GET", `/notifications?limit=${limit}`),
+  unreadCount: () => request<{ count: number }>("GET", "/notifications/unread-count"),
+  markNotificationRead: (id: number) => request<AppNotification>("POST", `/notifications/${id}/read`, {}),
+  markAllNotificationsRead: () => request<Message>("POST", "/notifications/read-all", {}),
+
+  /* Tickets (joueur) */
+  ticketAdmins: () => request<AdminOption[]>("GET", "/tickets/admins"),
+  myTickets: () => request<Ticket[]>("GET", "/tickets/mine"),
+  openTicket: (challenge_id: number, admin_id: number | null, content: string) =>
+    request<TicketDetail>("POST", "/tickets", { challenge_id, admin_id, content }),
+  ticket: (id: number) => request<TicketDetail>("GET", `/tickets/${id}`),
+  replyTicket: (id: number, content: string) =>
+    request<TicketMessage>("POST", `/tickets/${id}/messages`, { content }),
+  attachTicketImage: (id: number, file: File, caption = "") => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    if (caption) fd.append("caption", caption);
+    return request<TicketMessage>("POST", `/tickets/${id}/attachments`, fd);
+  },
+  // L'image est privée : on la récupère avec l'en-tête Authorization puis on
+  // en fait une URL d'objet locale (impossible via un simple <img src>).
+  ticketImageUrl: async (ticketId: number, messageId: number): Promise<string> => {
+    const token = getToken();
+    const r = await fetch(`${API_BASE}/tickets/${ticketId}/attachments/${messageId}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: "no-store",
+    });
+    if (!r.ok) {
+      if (r.status === 401) clearSession();
+      throw new ApiError("Image indisponible", r.status);
+    }
+    return URL.createObjectURL(await r.blob());
+  },
 
   /* Administration */
   admin: {
@@ -223,10 +304,23 @@ export const api = {
     setRole: (id: number, role: Role) => request<User>("PUT", `/admin/users/${id}/role`, { role }),
     setStatus: (id: number, status: UserStatus) =>
       request<User>("PUT", `/admin/users/${id}/status`, { status }),
+    adjustPoints: (id: number, delta: number, reason = "") =>
+      request<User>("POST", `/admin/users/${id}/points`, { delta, reason }),
+    setUsername: (id: number, username: string) =>
+      request<User>("PUT", `/admin/users/${id}/username`, { username }),
     resetPassword: (id: number, new_password: string) =>
       request<Message>("POST", `/auth/${id}/password`, { new_password }),
 
     submissions: (limit = 300) => request<Submission[]>("GET", `/admin/submissions?limit=${limit}`),
+    sendNotification: (payload: { title: string; message: string; link: string }) =>
+      request<{ recipients: number }>("POST", "/admin/notifications", payload),
+    sentNotifications: (limit = 30) => request<SentNotification[]>("GET", `/admin/notifications?limit=${limit}`),
+    antibotSuspects: () => request<Suspect[]>("GET", "/admin/antibot"),
     logs: (limit = 300) => request<LogEntry[]>("GET", `/admin/logs?limit=${limit}`),
+
+    /* Tickets (admin assigné uniquement) */
+    tickets: (filter: TicketFilter = "all") =>
+      request<Ticket[]>("GET", `/tickets/admin/list?filter=${filter}`),
+    closeTicket: (id: number) => request<Ticket>("POST", `/tickets/${id}/close`, {}),
   },
 };

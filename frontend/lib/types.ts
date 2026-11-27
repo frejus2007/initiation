@@ -63,6 +63,7 @@ export interface ChallengeListItem {
 
 export interface ChallengeDetail extends ChallengeListItem {
   description: string;
+  course: string;
   flag_format: string;
   target_type: "file" | "url";
   target_url: string;
@@ -70,6 +71,8 @@ export interface ChallengeDetail extends ChallengeListItem {
   files: ChallengeFile[];
   attempts_used: number;
   max_attempts: number | null;
+  organizer_id: number | null;
+  organizer_username: string | null;
 }
 
 export interface SubmitResult {
@@ -126,6 +129,32 @@ export interface PlayerStats {
   solves: Solve[];
 }
 
+export interface Suspect {
+  actor: string;
+  attempts: number;
+  last_at: string;
+  last_message: string;
+}
+
+export interface AppNotification {
+  id: number;
+  kind: string; // firstblood | firstblood_watch | announce | info
+  title: string;
+  message: string;
+  link: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface SentNotification {
+  created_at: string;
+  kind: string;
+  title: string;
+  message: string;
+  link: string;
+  recipients: number;
+}
+
 export interface Settings {
   challenges_open: boolean;
   registrations_open: boolean;
@@ -155,6 +184,7 @@ export interface ChallengeAdmin {
   slug: string;
   title: string;
   description: string;
+  course: string;
   category_id: number;
   category_name: string;
   difficulty: Difficulty;
@@ -176,6 +206,7 @@ export interface ChallengeAdmin {
 export interface ChallengeInput {
   title: string;
   description: string;
+  course: string;
   category_id: number;
   difficulty: Difficulty;
   points: number;
@@ -226,3 +257,46 @@ export interface LogEntry {
 export interface Message {
   message: string;
 }
+
+/* ------------------------------ Tickets ------------------------------- */
+
+export interface AdminOption {
+  id: number;
+  username: string;
+}
+
+export interface TicketMessage {
+  id: number;
+  sender_id: number;
+  sender_username: string;
+  from_admin: boolean;
+  content: string;
+  created_at: string;
+  has_image: boolean;
+  image_name: string | null;
+  image_mime: string | null;
+}
+
+export interface Ticket {
+  id: number;
+  challenge_id: number;
+  challenge_title: string;
+  challenge_slug: string;
+  player_id: number;
+  player_username: string;
+  admin_id: number;
+  admin_username: string;
+  organizer_display: string;
+  status: "open" | "closed";
+  created_at: string;
+  closed_at: string | null;
+  unread: number;
+  last_message_at: string | null;
+  last_message_excerpt: string;
+}
+
+export interface TicketDetail extends Ticket {
+  messages: TicketMessage[];
+}
+
+export type TicketFilter = "all" | "unread" | "open" | "closed";

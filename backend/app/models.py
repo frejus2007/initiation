@@ -112,6 +112,7 @@ class Challenge(Base):
     slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
     title: Mapped[str] = mapped_column(String(150))
     description: Mapped[str] = mapped_column(Text, default="")
+    course: Mapped[str] = mapped_column(Text, default="", server_default="")
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
     difficulty: Mapped[str] = mapped_column(String(20), default="easy", index=True)
     points: Mapped[int] = mapped_column(Integer, default=100)
@@ -133,6 +134,11 @@ class Challenge(Base):
     )
     # Nom d'auteur affiché publiquement (texte libre, saisi par l'organisateur).
     author_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Compte admin qui a enregistré le défi : c'est LUI qui reçoit les tickets
+    # d'aide de ce défi (prioritaire sur le texte libre `author_name`).
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, default=None, index=True
+    )
     status: Mapped[str] = mapped_column(
         String(20), default=CHALLENGE_ACTIVE, index=True
     )
@@ -283,3 +289,94 @@ class Notification(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="notifications")
+
+
+# ---------------------------------------------------------------------------
+# Tickets — support entre un joueur et l'administrateur choisi
+# ---------------------------------------------------------------------------
+
+TICKET_OPEN = "open"
+TICKET_CLOSED = "closed"
+
+
+class Ticket(Base):
+    """Discussion privée entre un joueur et UN administrateur, sur un défi.
+
+    Le joueur choisit l'administrateur (l'auteur du défi) à l'ouverture : la
+    conversation lui est ensuite réservée — les autres administrateurs n'y ont
+    pas accès. Seul l'administrateur peut fermer le ticket ; un ticket fermé
+    n'accepte plus de message de part et d'autre (le joueur peut en rouvrir un
+    autre s'il reste bloqué).
+
+    Les horodatages de lecture (`last_read_admin_at`, `last_read_player_at`)
+    portent la marque « lu / non lu » : un message de l'autre parti postérieur
+    à la dernière lecture est non lu. C'est volontairement dérivé et non
+    stocké par message : un seul champ par côté, pas d'état à réconcilier.
+    """
+
+    __tablename__ = "tickets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge_id: Mapped[int] = mapped_column(
+        ForeignKey("challenges.id", ondelete="CASCADE"), index=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    admin_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(10), default=TICKET_OPEN, index=True
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    closed_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    closed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, default=None
+    )
+    last_read_admin_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    last_read_player_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+    challenge: Mapped["Challenge"] = relationship()
+    player: Mapped["User"] = relationship(foreign_keys=[player_id])
+    admin: Mapped["User"] = relationship(foreign_keys=[admin_id])
+    messages: Mapped[list["TicketMessage"]] = relationship(
+        back_populates="ticket", cascade="all, delete-orphan",
+        order_by="TicketMessage.created_at",
+    )
+
+
+class TicketMessage(Base):
+    """Un message du ticket — envoyé par le joueur ou par l'administrateur."""
+
+    __tablename__ = "ticket_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), index=True
+    )
+    sender_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    # Pièce jointe image (optionnelle). Le fichier est stocké sur disque sous
+    # un nom UUID ; jamais le nom d'origine. Colonnes nullables : un message
+    # peut être du texte seul, une image seule, ou les deux.
+    image_stored: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    image_name: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    image_mime: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    image_size: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+
+    ticket: Mapped["Ticket"] = relationship(back_populates="messages")
+    sender: Mapped["User"] = relationship()

@@ -134,6 +134,25 @@ class UserRoleUpdate(BaseModel):
     role: str = Field(pattern="^(user|admin)$")
 
 
+class UserUsernameUpdate(BaseModel):
+    username: str = Field(min_length=3, max_length=50)
+
+    @field_validator("username")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        v = v.strip()
+        if not v.replace("_", "").replace("-", "").isalnum():
+            raise ValueError("Le pseudo ne peut contenir que des lettres, chiffres, « _ » et « - ».")
+        return v
+
+
+class UserPointsAdjust(BaseModel):
+    # Ajustement manuel du score par un admin. Négatif pour retirer des points
+    # (pénalité / correction). Le score ne descend jamais sous 0.
+    delta: int = Field(ge=-1_000_000, le=1_000_000)
+    reason: str = Field(default="", max_length=200)
+
+
 # ---------------------------------------------------------------------------
 # Catégories
 # ---------------------------------------------------------------------------
@@ -224,6 +243,7 @@ class ChallengeListItem(BaseModel):
 
 class ChallengeDetailOut(ChallengeListItem):
     description: str
+    course: str = ""
     flag_format: str
     target_type: str = "file"
     target_url: str = ""
@@ -231,6 +251,10 @@ class ChallengeDetailOut(ChallengeListItem):
     files: list[FileOut] = []
     attempts_used: int = 0
     max_attempts: int | None = None
+    # Organisateur attitré du défi (reçoit les tickets d'aide). None = le joueur
+    # choisit lui-même parmi la liste des organisateurs.
+    organizer_id: int | None = None
+    organizer_username: str | None = None
 
 
 class ChallengeAdminOut(BaseModel):
@@ -240,6 +264,7 @@ class ChallengeAdminOut(BaseModel):
     slug: str
     title: str
     description: str
+    course: str = ""
     category_id: int
     category_name: str = ""
     difficulty: str
@@ -261,6 +286,7 @@ class ChallengeAdminOut(BaseModel):
 class ChallengeIn(BaseModel):
     title: str = Field(min_length=2, max_length=150)
     description: str = ""
+    course: str = ""
     category_id: int
     difficulty: str = Field(default="easy", pattern="^(easy|medium|hard|insane)$")
     points: int | None = Field(default=None, ge=0, le=100000)
@@ -280,6 +306,7 @@ class ChallengeUpdate(BaseModel):
     target_url: str | None = Field(default=None, max_length=500)
     title: str | None = Field(default=None, min_length=2, max_length=150)
     description: str | None = None
+    course: str | None = None
     category_id: int | None = None
     difficulty: str | None = Field(default=None, pattern="^(easy|medium|hard|insane)$")
     points: int | None = Field(default=None, ge=0, le=100000)
@@ -419,6 +446,13 @@ class SettingsUpdate(BaseModel):
     site_subtitle: str | None = Field(default=None, max_length=250)
 
 
+class SuspectOut(BaseModel):
+    actor: str
+    attempts: int
+    last_at: dt.datetime
+    last_message: str
+
+
 class LogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -428,6 +462,25 @@ class LogOut(BaseModel):
     message: str
     actor: str | None = None
     created_at: dt.datetime
+
+
+class NotificationBroadcastIn(BaseModel):
+    title: str = Field(min_length=1, max_length=150)
+    message: str = Field(default="", max_length=2000)
+    link: str = Field(default="", max_length=255)
+
+
+class BroadcastResult(BaseModel):
+    recipients: int
+
+
+class SentNotificationOut(BaseModel):
+    created_at: dt.datetime
+    kind: str
+    title: str
+    message: str
+    link: str
+    recipients: int
 
 
 class NotificationOut(BaseModel):
@@ -447,3 +500,67 @@ class MessageOut(BaseModel):
 
 
 PlayerStats.model_rebuild()
+
+
+# ---------------------------------------------------------------------------
+# Tickets (support joueur ↔ admin)
+# ---------------------------------------------------------------------------
+
+
+class AdminOption(BaseModel):
+    """Administrateur proposé dans la liste déroulante d'ouverture de ticket."""
+
+    id: int
+    username: str
+
+
+class TicketMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    sender_id: int
+    sender_username: str = ""
+    from_admin: bool = False
+    content: str
+    created_at: dt.datetime
+    has_image: bool = False
+    image_name: str | None = None
+    image_mime: str | None = None
+
+
+class TicketOut(BaseModel):
+    """Ticket vu par son propriétaire ou par l'administrateur assigné."""
+
+    id: int
+    challenge_id: int
+    challenge_title: str = ""
+    challenge_slug: str = ""
+    player_id: int
+    player_username: str = ""
+    admin_id: int
+    admin_username: str = ""
+    # Pseudo d'auteur du défi, montré au joueur à la place du compte admin.
+    organizer_display: str = ""
+    status: str
+    created_at: dt.datetime
+    closed_at: dt.datetime | None = None
+    unread: int = 0
+    last_message_at: dt.datetime | None = None
+    last_message_excerpt: str = ""
+
+
+class TicketDetailOut(TicketOut):
+    messages: list[TicketMessageOut] = []
+
+
+class TicketCreate(BaseModel):
+    challenge_id: int
+    # Optionnel : si le défi a un organisateur attitré, le serveur l'impose et
+    # ignore cette valeur. Le joueur ne la fournit que pour les défis sans
+    # organisateur identifiable (repli sur le menu déroulant).
+    admin_id: int | None = None
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class TicketReply(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)

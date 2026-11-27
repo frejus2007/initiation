@@ -110,7 +110,18 @@ login_account_limiter = RateLimiter(limit=10, window_seconds=900)
 # Inscription : 5 comptes par heure et par IP (évite le remplissage de la base).
 register_limiter = RateLimiter(limit=5, window_seconds=3600)
 
-# Soumission de flag : 40 essais par minute et par IP.
+# Soumission de flag PAR JOUEUR : 20 essais par minute. On ne limite PAS par IP :
+# toute l'école est souvent derrière une seule adresse (NAT), ce qui punirait
+# tous les joueurs. Une cadence de 20/min par compte reste large pour un humain
+# mais bloque un script qui enchaîne les flags.
+submit_user_limiter = RateLimiter(limit=20, window_seconds=60)
+
+# Achat d'indice PAR JOUEUR : 10 par minute. Acheter un indice est une action
+# rare (elle coûte des points) ; un humain n'en enchaîne jamais dix à la minute.
+# Budget distinct de la soumission de flag pour ne pas mélanger les deux cadences.
+reveal_user_limiter = RateLimiter(limit=10, window_seconds=60)
+
+# (conservé) Soumission de flag : 40 essais par minute et par IP.
 # Au-delà du quota global d'un CTF, un joueur teste rarement plus de
 # quelques dizaines de flags à la seconde ; cela bloque le script de
 # dictionary sans gêner le joueur qui avance normalement.

@@ -39,6 +39,10 @@ class Settings:
         # --- Authentification ---
         self.secret_key: str = os.environ.get("SECRET_KEY", "dev-secret-change-me")
         self.algorithm: str = "HS256"
+        # Portail admin : secret injecté par le reverse-proxy sur le SEUL hôte
+        # admin (pigmin). Toute auth/action admin l'exige. Vide = garde désactivée
+        # (fail-open, pour un déploiement en douceur — à renseigner en prod).
+        self.admin_portal_secret: str = os.environ.get("ADMIN_PORTAL_SECRET", "")
         # 7 jours : un CTF interne n'a pas besoin de sessions courtes, et cela
         # évite de déconnecter les joueurs en pleine épreuve.
         self.access_token_expire_minutes: int = _int(

@@ -11,22 +11,35 @@ serveur-side dans `submit_flag`.
 """
 from __future__ import annotations
 
+import datetime as dt
+import os
+
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.database import get_db
+from app.organizer import resolve_organizer
 from app.deps import get_current_user
+from app.antibot import automation_reason
+from app.pow import make_challenge, verify as verify_pow
+from app.rate_limit import submit_user_limiter, reveal_user_limiter
+from app.autoban import maybe_autoban
+from app.notify import broadcast
 from app.models import (
+    Notification,
+    LogEntry,
     CHALLENGE_ACTIVE,
+    ROLE_ADMIN,
     Category,
     Challenge,
     ChallengeFile,
     Hint,
+    Setting,
     Submission,
     User,
     UserHint,
@@ -40,7 +53,30 @@ from app.schemas import (
     SubmitResult,
 )
 
+# Anti-dump : nombre maximal de défis résolus dans une courte fenêtre. Un humain
+# ne résout pas 6 défis en une minute ; un agent qui « soumet tous les flags
+# accumulés » le fait. Purement temporel (côté serveur), donc non contournable
+# en lisant le code : l'agent ne peut l'éviter qu'en ralentissant fortement.
+SOLVE_VELOCITY_WINDOW = int(os.environ.get("SOLVE_VELOCITY_WINDOW", "60"))
+SOLVE_VELOCITY_MAX = int(os.environ.get("SOLVE_VELOCITY_MAX", "5"))
+
 router = APIRouter(prefix="/challenges", tags=["challenges"])
+
+
+def _require_challenges_open(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> None:
+    """Bloque l'accès aux challenges quand la compétition est fermée (sauf admins)."""
+    if user.role == ROLE_ADMIN:
+        return
+    row = db.query(Setting).filter(Setting.key == "challenges_open").first()
+    value = row.value if row else "true"
+    if value.strip().lower() not in ("1", "true", "yes", "on"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"message": "Les challenges ne sont pas encore accessibles.", "code": "challenges_locked"},
+        )
 
 
 def _solved_slugs(db: Session, user: User | None) -> set[str]:
@@ -92,6 +128,7 @@ def list_challenges(
     # Connexion obligatoire : sans compte, on ne voit ni la grille ni les
     # énoncés (le front redirige, mais c'est ici que la règle est appliquée).
     user: User = Depends(get_current_user),
+    _guard: None = Depends(_require_challenges_open),
 ):
     challenges = (
         db.query(Challenge)
@@ -146,11 +183,20 @@ def list_categories(db: Session = Depends(get_db)):
 # ─────────────────────────────────────────────────────────────────────────
 # Détail d'un défi
 # ─────────────────────────────────────────────────────────────────────────
+@router.get("/pow")
+def pow_challenge(request: Request, user: User = Depends(get_current_user), _guard: None = Depends(_require_challenges_open)):
+    """Émet un défi de preuve de travail (à résoudre avant de soumettre un flag)."""
+    if automation_reason(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Depuis le site, dans un navigateur.")
+    return make_challenge(user.id)
+
+
 @router.get("/{slug}", response_model=ChallengeDetailOut)
 def detail_challenge(
     slug: str,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    _guard: None = Depends(_require_challenges_open),
 ):
     c = (
         db.query(Challenge)
@@ -199,6 +245,7 @@ def detail_challenge(
         points=c.points,
         author_name=c.author_name or "",
         description=c.description,
+        course=c.course,
         flag_format=c.flag_format,
         target_type=c.target_type,
         target_url=c.target_url,
@@ -207,6 +254,8 @@ def detail_challenge(
         hint_count=len(c.hints),
         file_count=len(c.files),
         first_blood=_first_blood(db, c.id),
+        organizer_id=(_org.id if (_org := resolve_organizer(db, c)) else None),
+        organizer_username=(_org.username if _org else None),
         hints=[
             HintOut(
                 id=h.id,
@@ -230,9 +279,55 @@ def detail_challenge(
 def submit_flag(
     slug: str,
     form: SubmitIn,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    _guard: None = Depends(_require_challenges_open),
 ):
+    # Anti-automatisation : la soumission doit venir d'un navigateur humain sur
+    # le site. Un agent (script OU navigateur piloté) est bloqué et journalisé.
+    reason = automation_reason(request)
+    if reason:
+        db.add(LogEntry(
+            level="warning", source="antibot",
+            message=f"Soumission bloquée — {reason} — sur « {slug} »",
+            actor=user.username,
+        ))
+        maybe_autoban(db, user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Les soumissions doivent se faire depuis le site, dans un navigateur.",
+        )
+    # Cadence anormale (par joueur) = comportement de bot.
+    if not submit_user_limiter.hit(f"u{user.id}"):
+        db.add(LogEntry(
+            level="warning", source="antibot",
+            message=f"Cadence de soumission anormale sur « {slug} » (possible script)",
+            actor=user.username,
+        ))
+        maybe_autoban(db, user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Trop de soumissions en peu de temps. Patientez quelques instants.",
+            headers={"Retry-After": "30"},
+        )
+
+    # Preuve de travail : la soumission doit porter la solution d'un défi émis
+    # par le serveur (à usage unique). Un script qui rejoue une requête échoue.
+    if not verify_pow(request.headers.get("x-pow", ""), request.headers.get("x-pow-nonce", ""), user.id):
+        db.add(LogEntry(
+            level="warning", source="antibot",
+            message=f"Soumission bloquée — preuve de travail invalide — sur « {slug} »",
+            actor=user.username,
+        ))
+        maybe_autoban(db, user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vérification anti-automatisation échouée. Rechargez la page et réessayez.",
+        )
     # Un défi n'est jouable que s'il est PUBLIÉ : ni masqué, ni supprimé.
     # Sans ce filtre, connaître le slug suffisait à valider le flag d'un défi
     # retiré de la grille — et à encaisser les points.
@@ -287,6 +382,33 @@ def submit_flag(
     # Comparaison insensible à la casse et aux espaces (le flag reste secret).
     correct = form.flag.strip() == c.flag.strip()
 
+    if correct:
+        # Garde anti-automatisation : trop de résolutions correctes en peu de
+        # temps = dump de flags par un agent. On refuse AVANT d'enregistrer
+        # (sinon le défi compterait comme résolu) et on signale.
+        window_start = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=SOLVE_VELOCITY_WINDOW)
+        recent_solves = (
+            db.query(Submission)
+            .filter(
+                Submission.user_id == user.id,
+                Submission.correct.is_(True),
+                Submission.submitted_at >= window_start,
+            )
+            .count()
+        )
+        if recent_solves >= SOLVE_VELOCITY_MAX:
+            db.add(LogEntry(
+                level="warning", source="antibot",
+                message=f"Cadence de résolution anormale ({recent_solves + 1} défis en {SOLVE_VELOCITY_WINDOW}s) — automatisation probable",
+                actor=user.username,
+            ))
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Cadence de résolution anormale détectée. Patientez un moment avant de valider un nouveau défi.",
+                headers={"Retry-After": str(SOLVE_VELOCITY_WINDOW)},
+            )
+
     sub = Submission(
         user_id=user.id,
         challenge_id=c.id,
@@ -300,6 +422,21 @@ def submit_flag(
         first = _solve_count(db, c.id) == 0
         user.points += c.points
         db.add(user)
+        if first:
+            # Le résolveur est félicité ; tous les autres joueurs sont prévenus.
+            lien = f"/defi/?slug={c.slug}"
+            db.add(Notification(
+                user_id=user.id, kind="firstblood",
+                title=f"Premier sang sur « {c.title} » !",
+                message=f"Tu es le premier à résoudre ce défi. +{c.points} points.",
+                link=lien,
+            ))
+            broadcast(
+                db, kind="firstblood_watch",
+                title=f"Premier sang — {c.title}",
+                message=f"{user.username} a décroché le premier sang sur « {c.title} ».",
+                link=lien, exclude_user_id=user.id,
+            )
         db.commit()
         return SubmitResult(
             correct=True,
@@ -335,9 +472,52 @@ def submit_flag(
 def reveal_hint(
     slug: str,
     hint_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    _guard: None = Depends(_require_challenges_open),
 ):
+    # Mêmes gardes que la soumission de flag : navigateur humain, cadence par
+    # joueur plafonnée, et preuve de travail à usage unique. Un en-tête forgé
+    # (curl, script) ne suffit plus — il faut aussi résoudre un défi PoW frais.
+    reason = automation_reason(request)
+    if reason:
+        db.add(LogEntry(
+            level="warning", source="antibot",
+            message=f"Achat d'indice bloqué — {reason} — sur « {slug} »",
+            actor=user.username,
+        ))
+        maybe_autoban(db, user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Action possible uniquement depuis le site, dans un navigateur.",
+        )
+    if not reveal_user_limiter.hit(f"u{user.id}"):
+        db.add(LogEntry(
+            level="warning", source="antibot",
+            message=f"Cadence d'achat d'indice anormale sur « {slug} » (possible script)",
+            actor=user.username,
+        ))
+        maybe_autoban(db, user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Trop d'achats d'indices en peu de temps. Patientez quelques instants.",
+            headers={"Retry-After": "30"},
+        )
+    if not verify_pow(request.headers.get("x-pow", ""), request.headers.get("x-pow-nonce", ""), user.id):
+        db.add(LogEntry(
+            level="warning", source="antibot",
+            message=f"Achat d'indice bloqué — preuve de travail invalide — sur « {slug} »",
+            actor=user.username,
+        ))
+        maybe_autoban(db, user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vérification anti-automatisation échouée. Rechargez la page et réessayez.",
+        )
     # Un défi n'est jouable que s'il est PUBLIÉ : ni masqué, ni supprimé.
     # Sans ce filtre, connaître le slug suffisait à valider le flag d'un défi
     # retiré de la grille — et à encaisser les points.
@@ -407,6 +587,7 @@ def download_file(
     file_id: int,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    _guard: None = Depends(_require_challenges_open),
 ):
     """Télécharge un artefact attaché au défi.
 

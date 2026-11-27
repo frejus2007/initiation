@@ -6,7 +6,7 @@ import { useRequireAuth, useAuth } from "@/lib/auth";
 import { cx } from "@/lib/format";
 import { Brand } from "@/components/Brand";
 import {
-  IconArrowLeft, IconGrid, IconLayers, IconList, IconLogout, IconSend, IconTag, IconUsers,
+  IconArrowLeft, IconBell, IconGrid, IconLayers, IconList, IconLogout, IconMessage, IconSend, IconShield, IconTag, IconUsers,
 } from "@/components/icons";
 
 const NAV = [
@@ -14,7 +14,10 @@ const NAV = [
   { href: "/admin/defis/", label: "Défis", Icon: IconLayers },
   { href: "/admin/categories/", label: "Catégories", Icon: IconTag },
   { href: "/admin/utilisateurs/", label: "Utilisateurs", Icon: IconUsers },
+  { href: "/admin/notifications/", label: "Notifications", Icon: IconBell },
+  { href: "/admin/tickets/", label: "Tickets", Icon: IconMessage },
   { href: "/admin/soumissions/", label: "Soumissions", Icon: IconSend },
+  { href: "/admin/suspects/", label: "Sécurité", Icon: IconShield },
   { href: "/admin/journal/", label: "Journal", Icon: IconList },
 ];
 

@@ -9,7 +9,7 @@ import { IconAlert, IconCheck, IconInfo } from "./icons";
 
 /* -------------------------------- Bouton ------------------------------ */
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "brand";
 type Size = "sm" | "md" | "lg";
 
 const VARIANT: Record<Variant, string> = {
@@ -18,6 +18,8 @@ const VARIANT: Record<Variant, string> = {
   secondary: "bg-transparent text-fg border border-line-strong hover:border-brand/50 hover:text-brand-hover",
   ghost: "text-fg-dim hover:text-fg hover:bg-surface-2 border border-transparent",
   danger: "bg-danger-soft text-danger border border-danger/40 hover:bg-danger/20",
+  // Action bleue (marque) — pour les tickets de support.
+  brand: "bg-brand text-zinc-950 font-semibold border border-brand hover:bg-brand-hover hover:border-brand-hover",
 };
 
 const SIZE: Record<Size, string> = {

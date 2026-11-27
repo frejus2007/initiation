@@ -7,7 +7,7 @@ import { formatDate, timeAgo } from "@/lib/format";
 import { useAsync, useDocumentTitle } from "@/lib/hooks";
 import type { User } from "@/lib/types";
 import {
-  Alert, Badge, Card, ConfirmDialog, EmptyState, Field, PageHeader, PasswordInput, Select, Skeleton, Table, Td, Th,
+  Alert, Badge, Card, ConfirmDialog, EmptyState, Field, Input, PageHeader, PasswordInput, Select, Skeleton, Table, Td, Th,
 } from "@/components/ui";
 import { ActionButton, Actions, Toolbar } from "@/components/admin";
 import { IconUsers } from "@/components/icons";
@@ -15,7 +15,10 @@ import { IconUsers } from "@/components/icons";
 type Action =
   | { kind: "role"; user: User; role: User["role"] }
   | { kind: "status"; user: User; status: User["status"] }
-  | { kind: "password"; user: User };
+  | { kind: "password"; user: User }
+  | { kind: "points"; user: User }
+  | { kind: "addpoints"; user: User }
+  | { kind: "username"; user: User };
 
 export default function AdminUsersPage() {
   useDocumentTitle("Utilisateurs — Administration");
@@ -25,6 +28,8 @@ export default function AdminUsersPage() {
   const [filter, setFilter] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const [password, setPassword] = useState("");
+  const [amount, setAmount] = useState("");
+  const [uname, setUname] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -46,6 +51,25 @@ export default function AdminUsersPage() {
         if (password.length < 8) { setError("Le mot de passe doit contenir au moins 8 caractères."); setBusy(false); return; }
         await api.admin.resetPassword(action.user.id, password);
         setOk(`Mot de passe de ${action.user.username} réinitialisé. Communiquez-le-lui par un canal sûr.`);
+      } else if (action.kind === "points") {
+        const n = Math.floor(Number(amount));
+        if (!Number.isFinite(n) || n <= 0) { setError("Entrez un nombre de points supérieur à 0."); setBusy(false); return; }
+        const updated = await api.admin.adjustPoints(action.user.id, -n);
+        users.setData((prev) => (prev ?? []).map((u) => (u.id === updated.id ? updated : u)));
+        setOk(`Score de ${action.user.username} mis à jour : ${updated.points} pt(s).`);
+      } else if (action.kind === "addpoints") {
+        const n = Math.floor(Number(amount));
+        if (!Number.isFinite(n) || n <= 0) { setError("Entrez un nombre de points supérieur à 0."); setBusy(false); return; }
+        const updated = await api.admin.adjustPoints(action.user.id, n);
+        users.setData((prev) => (prev ?? []).map((u) => (u.id === updated.id ? updated : u)));
+        setOk(`Score de ${action.user.username} mis à jour : ${updated.points} pt(s).`);
+      } else if (action.kind === "username") {
+        const v = uname.trim();
+        if (v.length < 3) { setError("Le pseudo doit contenir au moins 3 caractères."); setBusy(false); return; }
+        if (!/^[A-Za-z0-9_-]+$/.test(v)) { setError("Lettres, chiffres, « _ » et « - » uniquement."); setBusy(false); return; }
+        const updated = await api.admin.setUsername(action.user.id, v);
+        users.setData((prev) => (prev ?? []).map((u) => (u.id === updated.id ? updated : u)));
+        setOk(`${action.user.username} renommé en ${updated.username}.`);
       } else {
         const updated = action.kind === "role"
           ? await api.admin.setRole(action.user.id, action.role)
@@ -54,6 +78,8 @@ export default function AdminUsersPage() {
       }
       setAction(null);
       setPassword("");
+      setAmount("");
+      setUname("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Action impossible.");
       setAction(null);
@@ -67,7 +93,18 @@ export default function AdminUsersPage() {
     const why = self ? "Impossible sur votre propre compte" : undefined;
     return (
       <>
+        <ActionButton label="Renommer" onClick={() => { setUname(u.username); setAction({ kind: "username", user: u }); }} />
         <ActionButton label="Mot de passe" onClick={() => setAction({ kind: "password", user: u })} />
+        <ActionButton
+          label="Ajouter des points" tone="brand" disabled={u.role === "admin"}
+          title={u.role === "admin" ? "Les admins n'ont pas de score" : undefined}
+          onClick={() => { setAmount(""); setAction({ kind: "addpoints", user: u }); }}
+        />
+        <ActionButton
+          label="Retirer des points" tone="danger" disabled={u.role === "admin" || u.points <= 0}
+          title={u.role === "admin" ? "Les admins n'ont pas de score" : u.points <= 0 ? "Aucun point à retirer" : undefined}
+          onClick={() => { setAmount(""); setAction({ kind: "points", user: u }); }}
+        />
         <ActionButton
           label={u.role === "admin" ? "Rétrograder" : "Promouvoir"} tone="brand" disabled={self} title={why}
           onClick={() => setAction({ kind: "role", user: u, role: u.role === "admin" ? "user" : "admin" })}
@@ -97,6 +134,9 @@ export default function AdminUsersPage() {
       label: action.kind === "status" && action.status === "banned" ? "Bannir" : "Réactiver",
     },
     password: { title: `Nouveau mot de passe pour ${action.user.username}`, body: null, tone: "primary" as const, label: "Réinitialiser" },
+    points: { title: `Retirer des points à ${action.user.username}`, body: null, tone: "danger" as const, label: "Retirer" },
+    addpoints: { title: `Ajouter des points à ${action.user.username}`, body: null, tone: "primary" as const, label: "Ajouter" },
+    username: { title: `Renommer ${action.user.username}`, body: null, tone: "primary" as const, label: "Renommer" },
   }[action.kind] : null;
 
   return (
@@ -178,11 +218,32 @@ export default function AdminUsersPage() {
         tone={dialog?.tone}
         busy={busy}
         onConfirm={apply}
-        onCancel={() => { setAction(null); setPassword(""); }}
+        onCancel={() => { setAction(null); setPassword(""); setAmount(""); setUname(""); }}
       >
-        {action?.kind === "password" ? (
+        {action?.kind === "username" ? (
+          <Field label="Nouveau pseudo" htmlFor="uname" hint="3 à 50 caractères : lettres, chiffres, « _ » et « - ».">
+            <Input id="uname" value={uname} onChange={(e) => setUname(e.target.value)} autoComplete="off" maxLength={50}
+              onKeyDown={(e) => { if (e.key === "Enter" && !busy) apply(); }} />
+          </Field>
+        ) : action?.kind === "password" ? (
           <Field label="Nouveau mot de passe" htmlFor="reset-pwd" hint="8 caractères minimum.">
             <PasswordInput id="reset-pwd" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          </Field>
+        ) : action?.kind === "points" ? (
+          <Field label="Points à retirer" htmlFor="pts" hint={`Score actuel : ${action.user.points} pt(s). Le score ne descend pas sous 0.`}>
+            <Input
+              id="pts" type="number" min={1} step={1} value={amount} inputMode="numeric"
+              onChange={(e) => setAmount(e.target.value)} placeholder="ex. 50"
+              onKeyDown={(e) => { if (e.key === "Enter" && !busy) apply(); }}
+            />
+          </Field>
+        ) : action?.kind === "addpoints" ? (
+          <Field label="Points à ajouter" htmlFor="pts-add" hint={`Score actuel : ${action.user.points} pt(s).`}>
+            <Input
+              id="pts-add" type="number" min={1} step={1} value={amount} inputMode="numeric"
+              onChange={(e) => setAmount(e.target.value)} placeholder="ex. 50"
+              onKeyDown={(e) => { if (e.key === "Enter" && !busy) apply(); }}
+            />
           </Field>
         ) : dialog?.body}
       </ConfirmDialog>

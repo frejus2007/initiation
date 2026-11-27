@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { cx } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/hooks";
 import type { Scoreboard, ScoreboardEntry, ScoreEvolutionSeries, Settings } from "@/lib/types";
-import { ScoreChart } from "@/components/ScoreChart";
+import { ScoreCurveChart } from "@/components/ScoreCurveChart";
 
 /* Scoreboard — même design et même disposition que l'ancien site (lui-même
    repris de beninctf) : en-tête « Scoreboard / Classement en direct », podium
@@ -140,8 +140,8 @@ export default function ClassementPage() {
             </div>
             {evolution.length ? (
               <>
-                <ScoreChart data={evolution} height={360} />
-                <p className="mt-2 text-center text-[11px] text-zinc-600">Survolez la légende pour isoler un joueur · cliquez pour le masquer ou l&apos;afficher</p>
+                <ScoreCurveChart data={evolution} height={360} />
+                <p className="mt-2 text-center text-[11px] text-zinc-600">Survolez une courbe pour la mettre en avant · cliquez un nom dans la légende pour le masquer · icône en haut à droite pour télécharger</p>
               </>
             ) : (
               <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/40 px-4 py-12 text-center text-sm text-zinc-500">

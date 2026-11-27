@@ -4,22 +4,26 @@ Toutes les routes exigent le rôle `admin` (cf. `get_current_admin`).
 """
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.database import get_db
 from app.deps import get_current_admin
+from app.rate_limit import client_key
+from app.notify import broadcast
 from app.models import (
     Category,
     Challenge,
     ChallengeFile,
     Hint,
     LogEntry,
+    Notification,
     Submission,
     User,
     UserHint,  # noqa: F401
@@ -27,6 +31,7 @@ from app.models import (
 )
 from app.schemas import (
     AdminStats,
+    BroadcastResult,
     ChallengeAdminOut,
     ChallengeIn,
     ChallengeUpdate,
@@ -35,10 +40,15 @@ from app.schemas import (
     HintIn,
     LogOut,
     MessageOut,
+    NotificationBroadcastIn,
+    SentNotificationOut,
     SubmissionOut,
+    SuspectOut,
     UserOut,
+    UserPointsAdjust,
     UserRoleUpdate,
     UserStatusUpdate,
+    UserUsernameUpdate,
 )
 from app.security import hash_password
 
@@ -80,7 +90,15 @@ def _unique_slug(db: Session, wanted: str | None, fallback: str, exclude_id: int
         n += 1
 
 
-def _log(db: Session, message: str, actor: str, level: str = "info", source: str = "admin") -> None:
+# Garde-fous d'ajustement de score (durcissement post-incident) — configurables.
+ADMIN_POINTS_MAX_DELTA = int(os.environ.get("ADMIN_POINTS_MAX_DELTA", "5000"))
+ADMIN_POINTS_ALERT_DELTA = int(os.environ.get("ADMIN_POINTS_ALERT_DELTA", "2000"))
+
+
+def _log(db: Session, message: str, actor: str, level: str = "info",
+         source: str = "admin", ip: str | None = None) -> None:
+    if ip:
+        message = f"{message} [IP {ip}]"
     db.add(LogEntry(level=level, source=source, message=message, actor=actor))
 
 
@@ -163,6 +181,7 @@ def _admin_out(db: Session, c: Challenge) -> ChallengeAdminOut:
         slug=c.slug,
         title=c.title,
         description=c.description,
+        course=c.course,
         category_id=c.category_id,
         category_name=c.category.name if c.category else "",
         difficulty=c.difficulty,
@@ -219,6 +238,7 @@ def create_challenge(
         slug=_unique_slug(db, payload.slug, payload.title),
         title=payload.title,
         description=payload.description,
+        course=payload.course,
         category_id=payload.category_id,
         difficulty=payload.difficulty,
         points=points,
@@ -227,6 +247,7 @@ def create_challenge(
         target_type=payload.target_type,
         target_url=(payload.target_url or "").strip() if payload.target_type == "url" else "",
         author_name=payload.author_name or admin.username,
+        created_by=admin.id,
         status=payload.status,
         order_index=payload.order_index,
         max_attempts=payload.max_attempts,
@@ -253,7 +274,7 @@ def update_challenge(
     data = payload.model_dump(exclude_unset=True)
     if "slug" in data or "title" in data:
         ch.slug = _unique_slug(db, data.get("slug"), data.get("title") or ch.title, exclude_id=ch.id)
-    for field in ("title", "description", "category_id", "difficulty", "points",
+    for field in ("title", "description", "course", "category_id", "difficulty", "points",
                   "flag", "flag_format", "target_type", "target_url",
                   "author_name", "status", "order_index", "max_attempts"):
         if field in data:
@@ -441,6 +462,7 @@ def admin_users(db: Session = Depends(get_db), admin: User = Depends(get_current
 def set_role(
     user_id: int,
     payload: UserRoleUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
@@ -451,7 +473,10 @@ def set_role(
     db.add(u)
     db.commit()
     db.refresh(u)
-    _log(db, f"Rôle de {u.username} défini à {payload.role}", admin.username)
+    # Changement de rôle = action la plus sensible (promotion admin) : on l'élève
+    # au niveau « sécurité » avec l'IP, pour qu'elle saute aux yeux dans le journal.
+    _log(db, f"Rôle de {u.username} défini à {payload.role}", admin.username,
+         level="warning", source="securite", ip=client_key(request))
     db.commit()
     return u
 
@@ -460,6 +485,7 @@ def set_role(
 def set_status(
     user_id: int,
     payload: UserStatusUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
@@ -470,7 +496,109 @@ def set_status(
     db.add(u)
     db.commit()
     db.refresh(u)
-    _log(db, f"Statut de {u.username} défini à {payload.status}", admin.username)
+    _log(db, f"Statut de {u.username} défini à {payload.status}", admin.username,
+         ip=client_key(request))
+    db.commit()
+    return u
+
+
+@router.put("/users/{user_id}/username", response_model=UserOut)
+def set_username(
+    user_id: int,
+    payload: UserUsernameUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Renomme un compte. Le nouveau pseudo doit être libre (insensible à la casse)."""
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    nouveau = payload.username
+    if nouveau == u.username:
+        return u
+    pris = (
+        db.query(User)
+        .filter(func.lower(User.username) == nouveau.lower(), User.id != u.id)
+        .first()
+    )
+    if pris:
+        raise HTTPException(status_code=409, detail="Ce pseudo est déjà pris.")
+    ancien = u.username
+    u.username = nouveau
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    _log(db, f"Pseudo « {ancien} » renommé en « {nouveau} »", admin.username,
+         ip=client_key(request))
+    db.commit()
+    return u
+
+
+@router.post("/users/{user_id}/points", response_model=UserOut)
+def adjust_points(
+    user_id: int,
+    payload: UserPointsAdjust,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Ajuste manuellement le score d'un joueur (pénalité / correction).
+    Un `delta` négatif retire des points ; le score reste borné à 0."""
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    if u.role == "admin":
+        raise HTTPException(status_code=400, detail="Les administrateurs n'ont pas de score.")
+    # Plafond par action : borne les dégâts d'un compte admin compromis, et force
+    # un gros ajustement légitime à se faire en plusieurs fois (chacune journalisée).
+    if abs(payload.delta) > ADMIN_POINTS_MAX_DELTA:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ajustement limité à ±{ADMIN_POINTS_MAX_DELTA} points par action.",
+        )
+
+    ip = client_key(request)
+    avant = u.points
+    u.points = max(0, u.points + payload.delta)
+    applique = u.points - avant  # delta réellement appliqué (après bornage à 0)
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+
+    motif = f" ({payload.reason.strip()})" if payload.reason.strip() else ""
+    _log(
+        db,
+        f"Score de {u.username} ajusté de {applique:+d} pt(s) → {u.points}{motif}",
+        admin.username,
+        ip=ip,
+    )
+    # Alerte « sécurité » sur un ajustement important : ligne en warning pour
+    # qu'elle ressorte dans le journal et qu'un admin la relise.
+    if abs(applique) >= ADMIN_POINTS_ALERT_DELTA:
+        _log(
+            db,
+            f"ALERTE — ajustement de score important {applique:+d} sur {u.username} "
+            f"par {admin.username}",
+            admin.username, level="warning", source="securite", ip=ip,
+        )
+    # On prévient le joueur de tout ajustement manuel de son score.
+    if applique < 0:
+        db.add(Notification(
+            user_id=u.id,
+            kind="score",
+            title="Ajustement de votre score",
+            message=f"Un organisateur a retiré {-applique} point(s). Nouveau score : {u.points}.{motif}",
+            link="/classement/",
+        ))
+    elif applique > 0:
+        db.add(Notification(
+            user_id=u.id,
+            kind="score",
+            title="Ajustement de votre score",
+            message=f"Un organisateur vous a attribué {applique} point(s). Nouveau score : {u.points}.{motif}",
+            link="/classement/",
+        ))
     db.commit()
     return u
 
@@ -523,3 +651,87 @@ def admin_logs(
         .limit(min(limit, 1000))
         .all()
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Notifications — annonces diffusées à tous les joueurs
+# ─────────────────────────────────────────────────────────────────────────
+@router.post("/notifications", response_model=BroadcastResult, status_code=201)
+def send_notification(
+    payload: NotificationBroadcastIn,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Envoie une annonce (kind « announce ») à tous les joueurs actifs."""
+    count, _ = broadcast(
+        db, kind="announce",
+        title=payload.title.strip(),
+        message=payload.message.strip(),
+        link=payload.link.strip(),
+    )
+    _log(db, f"Annonce envoyée à {count} joueur(s) : « {payload.title.strip()} »", admin.username, source="notification")
+    db.commit()
+    return BroadcastResult(recipients=count)
+
+
+@router.get("/notifications", response_model=list[SentNotificationOut])
+def sent_notifications(
+    limit: int = 30,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Historique des annonces envoyées (regroupées par diffusion)."""
+    rows = (
+        db.query(
+            Notification.created_at,
+            Notification.kind,
+            Notification.title,
+            Notification.message,
+            Notification.link,
+            func.count(Notification.id).label("recipients"),
+        )
+        .filter(Notification.kind == "announce")
+        .group_by(
+            Notification.created_at, Notification.kind,
+            Notification.title, Notification.message, Notification.link,
+        )
+        .order_by(Notification.created_at.desc())
+        .limit(min(limit, 200))
+        .all()
+    )
+    return [
+        SentNotificationOut(
+            created_at=r.created_at, kind=r.kind, title=r.title,
+            message=r.message, link=r.link, recipients=r.recipients,
+        )
+        for r in rows
+    ]
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Sécurité — tentatives bloquées par l'anti-automatisation (par joueur)
+# ─────────────────────────────────────────────────────────────────────────
+@router.get("/antibot", response_model=list[SuspectOut])
+def antibot_suspects(
+    limit: int = 1000,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Joueurs épinglés par l'anti-bot, classés par nombre de tentatives bloquées."""
+    logs = (
+        db.query(LogEntry)
+        .filter(LogEntry.source == "antibot")
+        .order_by(LogEntry.created_at.desc())
+        .limit(min(limit, 5000))
+        .all()
+    )
+    agg: dict[str, dict] = {}
+    for entry in logs:
+        actor = entry.actor or "—"
+        if actor not in agg:  # logs triés du plus récent au plus ancien
+            agg[actor] = {"actor": actor, "attempts": 0, "last_at": entry.created_at, "last_message": entry.message}
+        agg[actor]["attempts"] += 1
+    return [
+        SuspectOut(**v)
+        for v in sorted(agg.values(), key=lambda x: x["attempts"], reverse=True)
+    ]

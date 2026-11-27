@@ -9,9 +9,12 @@ import { cx, DIFFICULTY_LABEL, formatSize } from "@/lib/format";
 import { useAsync, useDocumentTitle } from "@/lib/hooks";
 import { markdown } from "@/lib/markdown";
 import type { ChallengeDetail, Hint } from "@/lib/types";
+import { Tickets } from "@/components/Tickets";
 import { ConfirmDialog, Skeleton } from "@/components/ui";
 import { CategoryBadgeIcon, DifficultyBar, SolvedStamp } from "@/components/CategoryIcon";
 import { IconBulb, IconDownload, IconDroplet, IconExternal, IconFile, IconFlag } from "@/components/icons";
+import { HelpTicket } from "@/components/HelpTicket";
+import { LockedScreen } from "@/components/LockedScreen";
 
 /* Titre de section des cartes, identique à beninctf. */
 const SECTION_TITLE = "mb-4 flex items-center gap-2 border-b border-zinc-800 pb-3 text-xs font-semibold uppercase tracking-[0.25em] text-zinc-400";
@@ -36,7 +39,10 @@ function Defi() {
   const settings = useAsync(() => api.settings());
   useDocumentTitle(challenge.data?.title);
 
-  if (!slug || (challenge.loading && !challenge.data)) return <DetailSkeleton />;
+  const locked = settings.data && !settings.data.challenges_open;
+
+  if (!slug || (challenge.loading && !challenge.data && !locked)) return <DetailSkeleton />;
+  if (locked) return <LockedScreen />;
   if (challenge.error || !challenge.data) {
     return (
       <div className="mx-auto max-w-xl rounded-xl border border-zinc-800 bg-zinc-900/60 p-10 text-center">
@@ -117,6 +123,15 @@ function Defi() {
               : <p className="text-sm text-zinc-500">Aucun énoncé.</p>}
           </section>
 
+          {c.course ? (
+            <section className="rounded-xl border border-brand/30 bg-brand/[0.05] p-6 backdrop-blur-sm">
+              <h2 className="mb-4 flex items-center gap-2 border-b border-brand/20 pb-3 text-xs font-semibold uppercase tracking-[0.25em] text-brand">
+                <IconBulb size={15} /> Cours rapide
+              </h2>
+              <div className="prose-ctf" dangerouslySetInnerHTML={{ __html: markdown(c.course) }} />
+            </section>
+          ) : null}
+
           <Target c={c} />
 
           <FlagForm
@@ -136,6 +151,7 @@ function Defi() {
               <li>Un indice payant est débité une seule fois.</li>
             </ul>
           </div>
+          <HelpTicket challengeId={c.id} organizerId={c.organizer_id} organizerName={c.author_name} />
         </aside>
       </div>
     </>
@@ -154,7 +170,7 @@ function Target({ c }: { c: ChallengeDetail }) {
         <h2 className={SECTION_TITLE}><IconExternal size={15} /> Cible</h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <code className="min-w-0 break-all font-mono text-sm text-zinc-200">{c.target_url}</code>
-          <a href={c.target_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent-hover">
+          <a href={c.target_url} target="_blank" rel="noopener" referrerPolicy="origin" className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent-hover">
             Ouvrir la cible <IconExternal size={15} />
           </a>
         </div>

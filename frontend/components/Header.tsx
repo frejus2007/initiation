@@ -14,6 +14,7 @@ import { IconClose, IconLogout, IconMenu, IconMessage, IconUser } from "./icons"
 
 const LINKS = [
   { href: "/defis/", label: "Challenges" },
+  { href: "/missions/", label: "Missions" },
   { href: "/classement/", label: "Classement" },
   { href: "/regles/", label: "Règles" },
 ];

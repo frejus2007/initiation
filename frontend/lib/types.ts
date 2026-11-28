@@ -85,6 +85,35 @@ export interface SubmitResult {
   max_attempts: number | null;
 }
 
+export interface MissionFlag {
+  format: string;
+  points: number;
+  target_type: string;
+  target_url: string;
+  solved: boolean;
+  attempts_used: number;
+  max_attempts: number;
+}
+
+export interface MissionEntry {
+  slug: string;
+  title: string;
+  order: number;
+  required: boolean;
+  solved: boolean;
+  unlocked: boolean;
+}
+
+export interface Mission {
+  slug: string;
+  title: string;
+  author_name: string;
+  categories: string[];
+  description: string;
+  challenges: MissionEntry[];
+  flag: MissionFlag | null;
+}
+
 export interface ScoreboardEntry {
   rank: number;
   user_id: number;

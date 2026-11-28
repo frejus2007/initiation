@@ -10,7 +10,7 @@ import type {
   AdminOption, AdminStats, Ticket, TicketDetail, TicketFilter, TicketMessage, Category, CategoryInput, ChallengeAdmin, ChallengeDetail,
   ChallengeFile, ChallengeInput, ChallengeListItem, Hint, HintInput, LogEntry,
   AppNotification, Message, PlayerStats, Role, Scoreboard, ScoreEvolutionSeries, SentNotification, Settings, Suspect, SubmitResult, Submission,
-  TokenOut, User, UserStatus,
+  TokenOut, User, UserStatus, Mission,
 } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "/api";
@@ -232,6 +232,9 @@ export const api = {
   },
   downloadChallengeFile: (slug: string, file: ChallengeFile) =>
     downloadFile(`/challenges/${enc(slug)}/files/${file.id}`, file.original_name),
+  missions: () => request<Mission[]>("GET", "/missions"),
+  mission: (slug: string) => request<Mission>("GET", `/missions/${enc(slug)}`),
+  submitMissionFlag: (slug: string, flag: string) => request<SubmitResult>("POST", `/missions/${enc(slug)}/submit`, { flag }),
 
   /* Joueur */
   myStats: () => request<PlayerStats>("GET", "/users/me/stats"),

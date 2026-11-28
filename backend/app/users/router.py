@@ -22,6 +22,9 @@ from app.models import (
     ROLE_USER,
     STATUS_ACTIVE,
     Submission,
+    Mission,
+    MissionSubmission,
+    MISSION_PUBLISHED,
     User,
     UserHint,
 )
@@ -240,13 +243,20 @@ def scoreboard(db: Session = Depends(get_db)):
         .all()
     )
 
+    mission_solves = {
+        user_id: count
+        for user_id, count in db.query(MissionSubmission.user_id, func.count(func.distinct(MissionSubmission.mission_id)))
+        .join(Mission, Mission.id == MissionSubmission.mission_id)
+        .filter(MissionSubmission.correct.is_(True), Mission.status == MISSION_PUBLISHED)
+        .group_by(MissionSubmission.user_id).all()
+    }
     entries = [
         ScoreboardEntry(
             rank=idx,
             user_id=r.id,
             username=r.username,
             points=r.points,
-            solved_count=r.solved or 0,
+            solved_count=(r.solved or 0) + mission_solves.get(r.id, 0),
             last_solve_at=r.last_solve,
         )
         for idx, r in enumerate(rows, start=1)
@@ -258,6 +268,7 @@ def scoreboard(db: Session = Depends(get_db)):
         .filter(Challenge.deleted_at.is_(None), Challenge.status == CHALLENGE_ACTIVE)
         .count()
     )
+    total_challenges += db.query(Mission).filter(Mission.status == MISSION_PUBLISHED).count()
     total_solves = db.query(Submission).filter(Submission.correct.is_(True)).count()
 
     return ScoreboardOut(

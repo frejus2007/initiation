@@ -421,6 +421,41 @@ class MissionChallenge(Base):
     required: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+MISSION_FLAG_WIFI_HMAC = "wifi_hmac"
+
+
+class MissionFlagPolicy(Base):
+    """Politique de flag d'une mission, séparée de son contenu éditorial.
+
+    Le mode ``wifi_hmac`` ne stocke aucun flag : le backend le dérive à partir
+    d'un secret serveur partagé avec le gateway Wi-Fi et de l'identifiant du
+    joueur. Chaque joueur possède donc une réponse différente.
+    """
+
+    __tablename__ = "mission_flag_policies"
+
+    mission_id: Mapped[int] = mapped_column(ForeignKey("missions.id", ondelete="CASCADE"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(30), default=MISSION_FLAG_WIFI_HMAC)
+    flag_format: Mapped[str] = mapped_column(String(100), default="PGH2026{...}")
+    points: Mapped[int] = mapped_column(Integer, default=100)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=25)
+    target_type: Mapped[str] = mapped_column(String(20), default="simulator")
+    target_url: Mapped[str] = mapped_column(String(500), default="")
+
+
+class MissionSubmission(Base):
+    """Tentative de flag d'une mission ; même invariant que les challenges."""
+
+    __tablename__ = "mission_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("missions.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    submitted_flag: Mapped[str] = mapped_column(String(255))
+    correct: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    submitted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 # ---------------------------------------------------------------------------
 # Tickets — support entre un joueur et l'administrateur choisi
 # ---------------------------------------------------------------------------

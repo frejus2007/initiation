@@ -9,19 +9,11 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.models import Category, Challenge, Mission, MissionChallenge, MISSION_PUBLISHED
+from app.models import Category, Challenge, Mission, MissionChallenge, MissionFlagPolicy, MISSION_PUBLISHED, MISSION_FLAG_WIFI_HMAC
 
 SSID = "PGH_2026_WIFI"
 PLAYER = "player"
 TEAM = "relay-team"
-
-
-def wifi_flag() -> str:
-    secret = settings.pighack_wifi_secret
-    if len(secret.encode()) < 32:
-        raise RuntimeError("PIGHACK_WIFI_SECRET (32 octets min.) est requis pour publier Find Me.")
-    message = f"pighack-wifi-v1|{SSID}|{PLAYER}|{TEAM}".encode()
-    return f"PGH2026{{{hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()[:48]}}}"
 
 
 def main() -> None:
@@ -37,27 +29,6 @@ def main() -> None:
             )
             db.add(category)
             db.flush()
-        challenge = db.query(Challenge).filter(Challenge.slug == "find-me-wifi").first()
-        if not challenge:
-            challenge = Challenge(
-                slug="find-me-wifi", title="Find Me", category_id=category.id,
-                difficulty="easy", points=100, flag=wifi_flag(), flag_format="PGH2026{...}",
-                target_type="simulator", target_url="pighack://mission/find-me?challenge=find-me-wifi",
-                author_name="Le_Geek", status="active", max_attempts=25,
-                description=(
-                    "Le point d’accès `PGH_2026_WIFI` protège la première piste. "
-                    "Analysez l’environnement de la station, récupérez la clé WPA2 puis "
-                    "soumettez **exactement** cette clé comme flag."
-                ),
-                course=(
-                    "## Méthode\n"
-                    "Identifiez le réseau et son BSSID, travaillez sur une capture autorisée, "
-                    "puis vérifiez le format de la clé récupérée avant toute soumission.\n\n"
-                    "La clé WPA est le flag de ce défi ; elle ne doit jamais être devinée ni brute-force hors du lab."
-                ),
-            )
-            db.add(challenge)
-            db.flush()
         mission = db.query(Mission).filter(Mission.slug == "find-me").first()
         if not mission:
             mission = Mission(
@@ -67,11 +38,17 @@ def main() -> None:
             )
             db.add(mission)
             db.flush()
-        link = db.query(MissionChallenge).filter(
-            MissionChallenge.mission_id == mission.id, MissionChallenge.challenge_id == challenge.id
-        ).first()
-        if not link:
-            db.add(MissionChallenge(mission_id=mission.id, challenge_id=challenge.id, order_index=1, required=True))
+        else:
+            # Le seed peut corriger une publication interrompue sans modifier
+            # les futures missions conçues par les organisateurs.
+            mission.title = "Find Me"
+            mission.author_name = "Le_Geek"
+            mission.categories_json = json.dumps(["OSINT", "Linux Cracking"])
+            mission.description = ""
+            mission.status = MISSION_PUBLISHED
+        policy = db.get(MissionFlagPolicy, mission.id)
+        if not policy:
+            db.add(MissionFlagPolicy(mission_id=mission.id, mode=MISSION_FLAG_WIFI_HMAC, flag_format="PGH2026{...}", points=100, max_attempts=25, target_type="simulator", target_url="pighack://mission/find-me"))
         db.commit()
         print("Mission Find Me publiée : défi Wi-Fi actif.")
     finally:

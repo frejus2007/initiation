@@ -376,6 +376,52 @@ class PlayerPhoneEvent(Base):
 
 
 # ---------------------------------------------------------------------------
+# Missions et dépendances de challenges
+# ---------------------------------------------------------------------------
+
+MISSION_DRAFT = "draft"
+MISSION_PUBLISHED = "published"
+
+
+class Mission(Base):
+    """Conteneur éditorial d'un ou plusieurs challenges liés.
+
+    Une mission n'a pas de score propre : seuls ses challenges attribuent des
+    points via les soumissions normales. `categories_json` est un tableau de
+    tags (une mission peut être à la fois OSINT et Linux Cracking).
+    """
+
+    __tablename__ = "missions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(150))
+    author_name: Mapped[str] = mapped_column(String(80), default="")
+    categories_json: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(20), default=MISSION_DRAFT, index=True)
+    order_index: Mapped[int] = mapped_column(Integer, default=1)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MissionChallenge(Base):
+    """Ordre et dépendance d'un challenge dans une mission."""
+
+    __tablename__ = "mission_challenges"
+    __table_args__ = (
+        UniqueConstraint("mission_id", "challenge_id", name="uq_mission_challenge"),
+        UniqueConstraint("mission_id", "order_index", name="uq_mission_challenge_order"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("missions.id", ondelete="CASCADE"), index=True)
+    challenge_id: Mapped[int] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), index=True)
+    order_index: Mapped[int] = mapped_column(Integer, default=1)
+    required: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+# ---------------------------------------------------------------------------
 # Tickets — support entre un joueur et l'administrateur choisi
 # ---------------------------------------------------------------------------
 

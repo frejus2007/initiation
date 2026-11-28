@@ -51,6 +51,10 @@ class Settings:
         # Secret indépendant des JWT de portail : il est partagé seulement avec
         # le gateway terminal et n'est jamais livré au client.
         self.terminal_ticket_secret: str = os.environ.get("TERMINAL_TICKET_SECRET", "")
+        # Partagé uniquement avec le gateway Wi-Fi : permet à la plateforme de
+        # valider le flag WPA de la première mission sans exposer le secret au
+        # client ou au dépôt. Vide = le seed de cette mission refuse de tourner.
+        self.pighack_wifi_secret: str = os.environ.get("PIGHACK_WIFI_SECRET", "")
 
         # --- Stockage des fichiers de challenges ---
         self.files_dir: Path = Path(

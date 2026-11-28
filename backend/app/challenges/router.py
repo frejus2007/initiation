@@ -30,6 +30,7 @@ from app.pow import make_challenge, verify as verify_pow
 from app.rate_limit import submit_user_limiter, reveal_user_limiter
 from app.autoban import maybe_autoban
 from app.notify import broadcast
+from app.mission_service import challenge_is_unlocked
 from app.models import (
     Notification,
     LogEntry,
@@ -158,6 +159,7 @@ def list_challenges(
             first_blood=_first_blood(db, c.id),
         )
         for c in challenges
+        if challenge_is_unlocked(db, user, c.id)
     ]
 
 
@@ -209,6 +211,10 @@ def detail_challenge(
         .first()
     )
     if not c:
+        raise HTTPException(status_code=404, detail="Défi introuvable.")
+    if not challenge_is_unlocked(db, user, c.id):
+        # 404 volontaire : un joueur ne doit ni voir le titre, ni déduire
+        # l'existence d'un défi narratif non encore déverrouillé.
         raise HTTPException(status_code=404, detail="Défi introuvable.")
 
     # Indices déjà révélés par ce joueur
@@ -341,6 +347,8 @@ def submit_flag(
         .first()
     )
     if not c:
+        raise HTTPException(status_code=404, detail="Défi introuvable.")
+    if not challenge_is_unlocked(db, user, c.id):
         raise HTTPException(status_code=404, detail="Défi introuvable.")
 
     # Déjà résolu ? On n'accorde jamais les points deux fois.
@@ -532,6 +540,8 @@ def reveal_hint(
     )
     if not c:
         raise HTTPException(status_code=404, detail="Défi introuvable.")
+    if not challenge_is_unlocked(db, user, c.id):
+        raise HTTPException(status_code=404, detail="Défi introuvable.")
 
     hint = db.query(Hint).filter(Hint.id == hint_id, Hint.challenge_id == c.id).first()
     if not hint:
@@ -607,6 +617,8 @@ def download_file(
         .first()
     )
     if not c:
+        raise HTTPException(status_code=404, detail="Défi introuvable.")
+    if not challenge_is_unlocked(db, user, c.id):
         raise HTTPException(status_code=404, detail="Défi introuvable.")
 
     entree = db.get(ChallengeFile, file_id)

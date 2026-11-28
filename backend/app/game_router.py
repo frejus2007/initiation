@@ -19,7 +19,8 @@ from app.config import settings
 from app.database import get_db
 from app.deps import get_current_user
 from app.game_content import CAMPAIGN_SLUG, CAMPAIGN_TITLE, RELAY_NUMBER, STEPS
-from app.models import Challenge, PhoneOtpIssue, PlayerGameState, PlayerPhone, PlayerPhoneEvent, Submission, User, utcnow
+from app.models import Challenge, Mission, MissionChallenge, MISSION_PUBLISHED, PhoneOtpIssue, PlayerGameState, PlayerPhone, PlayerPhoneEvent, Submission, User, utcnow
+from app.mission_service import challenge_is_unlocked
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -94,33 +95,22 @@ def _solved_slugs(db: Session, user_id: int) -> set[str]:
 
 
 def _campaign_view(db: Session, user: User, state: PlayerGameState) -> tuple[list[dict], dict]:
+    # Aucune trame n'est codée ici : toute la progression vient des missions
+    # publiées par les admins et des soumissions correctes du joueur.
+    mission = db.query(Mission).filter(Mission.status == MISSION_PUBLISHED).order_by(Mission.order_index, Mission.id).first()
+    if not mission:
+        active = {"key": "waiting", "title": "Aucune mission", "objective": "Aucune mission publiée.", "challenge_slug": None, "completed": False, "unlocked": False}
+        return [], {**active, "call": "Le relais n’a encore aucune consigne à transmettre.", "gallery": {"name": "Galerie vide", "caption": "Aucun artefact", "data": ""}}
     solved = _solved_slugs(db, user.id)
-    steps: list[dict] = []
-    current: dict | None = None
-    prior_ready = bool(state.wifi_connected_at)
-    for source in STEPS:
-        slug = source.get("challenge_slug")
-        completed = bool(prior_ready and (not slug or slug in solved))
-        unlocked = prior_ready if slug else True
-        if slug and current is None and prior_ready:
-            current = source
-        if not prior_ready and current is None:
-            current = STEPS[0]
-        steps.append({
-            "key": source["key"], "title": source["title"], "objective": source["objective"],
-            "challenge_slug": slug, "completed": completed,
-            "unlocked": unlocked,
-            "simulator_url": f"pighack://mission/{CAMPAIGN_SLUG}?step={source['key']}" if unlocked else "",
-        })
-        if completed:
-            prior_ready = True
-        elif slug:
-            # Une fois le premier défi non résolu trouvé, toutes les scènes
-            # suivantes restent verrouillées, même si un flag a été soumis hors ordre.
-            prior_ready = False
-    active = next((step for step in steps if step["unlocked"] and not step["completed"]), steps[-1])
-    source = next(item for item in STEPS if item["key"] == active["key"])
-    return steps, {**active, "call": source["call"], "gallery": source["gallery"]}
+    rows = db.query(MissionChallenge, Challenge).join(Challenge, Challenge.id == MissionChallenge.challenge_id).filter(MissionChallenge.mission_id == mission.id).order_by(MissionChallenge.order_index).all()
+    steps = [{
+        "key": challenge.slug, "title": challenge.title, "objective": mission.description or "Consultez le dossier sur le portail PIGHACK.",
+        "challenge_slug": challenge.slug, "completed": challenge.slug in solved,
+        "unlocked": challenge_is_unlocked(db, user, challenge.id),
+        "simulator_url": f"pighack://mission/{mission.slug}?challenge={challenge.slug}",
+    } for _link, challenge in rows]
+    active = next((step for step in steps if step["unlocked"] and not step["completed"]), steps[-1] if steps else {"key": "waiting", "title": mission.title, "objective": "Mission en préparation.", "challenge_slug": None, "completed": False, "unlocked": False})
+    return steps, {**active, "call": f"Consigne active : {active['objective']}", "gallery": {"name": "Dossier de mission", "caption": mission.title, "data": "Les artefacts seront ajoutés par les organisateurs."}}
 
 
 def _otp_hash(issue_id: str, code: str) -> str:

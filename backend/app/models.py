@@ -422,6 +422,7 @@ class MissionChallenge(Base):
 
 
 MISSION_FLAG_WIFI_HMAC = "wifi_hmac"
+MISSION_FLAG_UNIQUE_HMAC = "unique_hmac"
 
 
 class MissionFlagPolicy(Base):

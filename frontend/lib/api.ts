@@ -287,6 +287,9 @@ export const api = {
     createCategory: (payload: CategoryInput) => request<Category>("POST", "/admin/categories", payload),
 
     challenges: () => request<ChallengeAdmin[]>("GET", "/admin/challenges"),
+    missions: () => request<any[]>("GET", "/admin/missions"),
+    createMission: (payload: any) => request<any>("POST", "/admin/missions", payload),
+    attachMissionChallenge: (missionId: number, payload: { challenge_id: number; order_index: number; required: boolean }) => request<any>("POST", `/admin/missions/${missionId}/challenges`, payload),
     createChallenge: (payload: ChallengeInput) =>
       request<ChallengeAdmin>("POST", "/admin/challenges", payload),
     updateChallenge: (id: number, payload: Partial<ChallengeInput>) =>
